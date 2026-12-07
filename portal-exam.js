@@ -12,6 +12,29 @@ function compiledSections(set) {
   return writtenSections(set).filter(section => !area || section.area === area);
 }
 
+function renderOriginalCoverage(set) {
+  const target = $('#original-coverage');
+  const required = set.part === 'AP2' ? ['design', 'analysis', 'wiso'] : ['ap1'];
+  const progress = new Map(writtenSections(set).map(section => [section.area, sectionCoverage(set, section, questions)]));
+
+  target.innerHTML = required.map(area => {
+    const coverage = progress.get(area);
+    const name = examAreas[area].label;
+    if (!coverage) return `<li><strong>${name}</strong> · Bereich noch nicht importiert</li>`;
+    const details = [coverage.verified + '/' + coverage.expected + ' geprüft'];
+    if (isAdmin()) {
+      if (coverage.pending) details.push(coverage.pending + ' ungeprüft');
+      if (coverage.missing) details.push(coverage.missing + ' noch nicht importiert');
+    } else if (coverage.missing || coverage.pending) {
+      details.push('Weitere Aufgaben ausstehend');
+    }
+    details.push(...coverage.issues);
+    if (coverage.ready) details.push('Bereit');
+    return `<li><strong>${name}</strong> · ${details.join(' · ')}</li>`;
+  }).join('');
+  return { required, progress };
+}
+
 function renderExamOptions(rebuildChoices = false) {
   const original = $('#exam-kind').value === 'original';
   $('#original-options').hidden = !original;
@@ -31,6 +54,7 @@ function renderExamOptions(rebuildChoices = false) {
   if (!set) {
     scope.replaceChildren();
     variantPanel.replaceChildren();
+    $('#original-coverage').replaceChildren();
     status.textContent = 'Ein Originalsatz wird verfügbar, sobald die Aufgaben und die Regeln für den Termin geprüft sind.';
     startExamBtn.disabled = true;
     return;
@@ -50,10 +74,10 @@ function renderExamOptions(rebuildChoices = false) {
           ${block.variants.map(value => `<option value="${value}">${value}</option>`).join('')}
         </select></label>`).join('')).join('');
   }
-  const gaps = sections.flatMap(section => sectionIssues(set, section, questions)
-    .map(issue => examAreas[section.area].label + ': ' + issue));
-  const requireAreas = set.part === 'AP2' ? ['design', 'analysis', 'wiso'] : ['ap1'];
-  if (!scope.value && (!set.complete || requireAreas.some(area => !sections.some(section => section.area === area)))) {
+  const { required, progress } = renderOriginalCoverage(set);
+  const gaps = sections.filter(section => !progress.get(section.area)?.ready).map(section =>
+    examAreas[section.area].label + ' ist noch nicht bereit.');
+  if (!scope.value && (!set.complete || required.some(area => !sections.some(section => section.area === area)))) {
     gaps.unshift('Der vollständige schriftliche Satz ist noch unvollständig.');
   }
   const variantMissing = [...variantPanel.querySelectorAll('select')].some(select => !select.value);

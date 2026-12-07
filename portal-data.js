@@ -67,25 +67,41 @@ function sectionQuestions(set, section, bank, choices) {
     .sort((a, b) => a.metadata.order - b.metadata.order));
 }
 
-function sectionIssues(set, section, bank) {
+function sectionCoverage(set, section, bank) {
   const associated = bank.filter(question => question.metadata.setKey === set.key && question.metadata.area === section.area);
-  const issues = [];
-  if (!section.confirmed || !textValue(section.reference)) issues.push('Jahrgangsregeln ungeprüft');
-  if (associated.some(question => !section.blocks.some(block => block.key === question.metadata.block))) issues.push('Aufgabe ohne Prüfungsblock');
+  const issues = new Set();
+  let expected = 0;
+  let verified = 0;
+  let pending = 0;
+  let missing = 0;
+
+  if (!section.confirmed || !textValue(section.reference)) issues.add('Prüfungsregeln noch nicht bestätigt');
+  if (associated.some(question => !section.blocks.some(block => block.key === question.metadata.block))) {
+    issues.add('Aufgaben ohne passenden Prüfungsblock');
+  }
+
   for (const block of section.blocks) {
     const rows = associated.filter(question => question.metadata.block === block.key);
     const variants = block.variants?.length ? block.variants : [''];
-    if (rows.some(question => !variants.includes(question.metadata.variant || ''))) issues.push('Unbekannte Projektvariante');
+    if (rows.some(question => !variants.includes(question.metadata.variant || ''))) issues.add('Unbekannte Projektvariante');
     for (const variant of variants) {
       const tasks = rows.filter(question => (question.metadata.variant || '') === variant);
-      const samePoints = tasks.filter(question => question.metadata.droppable).every((task, _index, droppable) => task.metadata.points === droppable[0].metadata.points);
-      const canDrop = tasks.filter(question => question.metadata.droppable).length;
-      if (tasks.length !== block.expected || uniqueValues(tasks.map(question => question.metadata.order)).length !== tasks.length
-          || tasks.some(question => !allowedInPractice(question)) || canDrop < block.drop
-          || (block.drop && !samePoints)) issues.push('Aufgabenbestand, Abwahl oder Lösungen unvollständig');
+      const scored = tasks.filter(allowedInPractice);
+      const droppable = tasks.filter(question => question.metadata.droppable);
+      const positions = uniqueValues(tasks.map(question => question.metadata.order)).length;
+      expected += block.expected;
+      verified += scored.length;
+      pending += tasks.length - scored.length;
+      missing += Math.max(0, block.expected - tasks.length);
+      if (tasks.length > block.expected || positions !== tasks.length) issues.add('Aufgabenzahl oder Reihenfolge prüfen');
+      if (tasks.length === block.expected && scored.length === tasks.length && block.drop
+          && (droppable.length < block.drop || droppable.some(task => task.metadata.points !== droppable[0].metadata.points))) {
+        issues.add('Abwahlregeln prüfen');
+      }
     }
   }
-  return uniqueValues(issues);
+
+  return { expected, verified, pending, missing, issues: [...issues], ready: issues.size === 0 && !pending && !missing };
 }
 
 function importIdentity(setKey, row) {
