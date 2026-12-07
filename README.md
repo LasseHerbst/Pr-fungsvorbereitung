@@ -47,6 +47,9 @@ Lösungen erhalten `review: official` mit genauer Fundstelle oder `review: check
 
 Anlagenpfade lauten `import/<PDF-SHA-256>/<Dateiname>.png` (auch JPEG oder WebP). Zum Upload werden die beiden Schrägstriche im Dateinamen durch `__` ersetzt. Der Import überspringt vorhandene Aufgaben anhand von Satz, Bereich, Projektvariante und Aufgabennummer. Die Datenbank prüft Originalkennungen und PDF-Hashes erneut, auch wenn zwei Imports parallel laufen. Dateien, die bereits hochgeladen wurden, kann ein wiederholter Import wiederverwenden. Der Aufgabensatz wird transaktional gespeichert.
 
+Mehrere Lieferungen für denselben Termin verwenden dieselbe Satz-ID. Eine Lieferung kann nur ihren eigenen Prüfungsbereich und ihre eigenen PDFs enthalten. Bereits gespeicherte Bereiche und PDF-Referenzen bleiben erhalten. Bestätigte Regeln bleiben bei einem späteren Entwurf bestehen. Sobald alle Aufgaben vorliegen, lässt sich der Satz mit einer abschließenden Lieferung und `complete: true` vervollständigen. Die Oberfläche prüft weiterhin jeden Bereich auf fehlende Aufgaben und ungeprüfte Lösungen.
+
+
 ### Lokale Abnahme
 
 `tests/browser.mjs` läuft in Chromium mit simulierten Supabase-Antworten auf einer lokal bereitgestellten Website. `tests/database.mjs` führt beide Migrationen gegen eine lokale PostgreSQL-Instanz via PGlite aus. `PLAYWRIGHT_MODULE`, `CHROME_BINARY`, `PORTAL_TEST_URL` und `PGLITE_MODULE` lassen sich bei Bedarf setzen. Standard-URL ist `http://127.0.0.1:18754/`. Die Testdaten sind vollständig künstlich.

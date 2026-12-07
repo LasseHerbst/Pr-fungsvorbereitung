@@ -210,7 +210,7 @@ function clearPortalSession() {
   $('#image-full').removeAttribute('src');
   $('#image-full').style.width = '';
   originalSets = [];
-  importPreview = null;
+  disposeImportPreview();
   $('#mixed-status').textContent = '';
   $('#import-file').value = $('#import-images').value = '';
   $('#import-save').disabled = true;

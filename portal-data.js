@@ -119,6 +119,10 @@ function validateImport(data, existingSets, existingQuestions) {
       continue;
     }
     const match = existingSets.find(item => item.key !== set.key && item.files.some(previous => previous.sha256 === file.sha256));
+    const previous = existing?.files.find(item => item.name === file.name);
+    if (previous && (previous.sha256 !== file.sha256 || previous.pages !== file.pages)) {
+      error(file.name, 'Derselbe Dateiname bezeichnet im vorhandenen Satz bereits eine andere PDF.');
+    }
     if (fileNames.has(file.name)) error(file.name, 'Dateiname mehrfach vergeben.');
     if (fileHashes.has(file.sha256) || match) duplicates.push('PDF ' + file.name + (match ? ' · bereits in ' + match.title : ''));
     fileNames.add(file.name);
@@ -214,5 +218,10 @@ function validateImport(data, existingSets, existingQuestions) {
       if (!fileHashes.has(path.split('/')[1])) error(row.number, 'Bildpfad gehört zu keiner PDF im Satz.');
     }
   }
-  return { issues, duplicates, rows, set };
+  const updatesRules = !!existing && (
+    (set.complete === true && existing.complete !== true)
+    || set.sections.some(section => section?.confirmed === true
+      && existing.sections.some(previous => previous.area === section.area && previous.confirmed !== true))
+  );
+  return { issues, duplicates, rows, set, updatesRules };
 }

@@ -19,9 +19,10 @@ function prepareImportImages(preview) {
 }
 
 function renderImportPreview() {
-  const { rows, issues, duplicates, set } = importPreview;
+  const { rows, issues, duplicates, set, updatesRules } = importPreview;
   const counts = Object.keys(reviewLabels).map(status => reviewLabels[status] + ': ' + rows.filter(row => row.review === status).length);
-  $('#import-status').textContent = [set?.title, rows.length + ' Aufgaben zur Übernahme', ...counts, 'Duplikate: ' + duplicates.length].filter(Boolean).join(' · ');
+  $('#import-status').textContent = [set?.title, rows.length + ' Aufgaben zur Übernahme',
+    updatesRules ? 'Prüfungsregeln werden aktualisiert' : '', ...counts, 'Duplikate: ' + duplicates.length].filter(Boolean).join(' · ');
   $('#import-results').innerHTML = [
     issues.length ? `<h3>Import blockiert</h3><ul>${issues.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : '',
     duplicates.length ? `<details><summary>Übersprungene Duplikate</summary><ul>${duplicates.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></details>` : '',
@@ -33,20 +34,30 @@ function renderImportPreview() {
       <div class="import-images" data-import-row="${index}"></div>
       <p>${escapeHtml(row.review === 'pending' ? row.issue : [Number.isFinite(row.value) ? row.value + ' ' + (row.unit || '') : row.correctKey ?? row.correctLetter, row.explanation, row.reviewReference].filter(Boolean).join(' · '))}</p></details>`)
   ].join('');
+  const preview = importPreview;
   for (const panel of document.querySelectorAll('[data-import-row]')) {
-    for (const path of attachmentPaths(rows[Number(panel.dataset.importRow)])) {
-      const file = importPreview.assets.get(path);
-      if (!file) continue;
-      const image = document.createElement('img');
-      image.alt = 'Importierte Anlage';
-      const reader = new FileReader();
-      reader.onload = () => { if (panel.isConnected) image.src = reader.result; };
-      reader.readAsDataURL(file);
-      panel.append(image);
-      enableImageZoom([image]);
-    }
+    const details = panel.closest('details');
+    details.addEventListener('toggle', () => {
+      if (!details.open || panel.dataset.loaded || preview !== importPreview) return;
+      panel.dataset.loaded = 'true';
+      for (const path of attachmentPaths(rows[Number(panel.dataset.importRow)])) {
+        const file = preview.assets.get(path);
+        if (!file) continue;
+        if (!preview.imageUrls.has(path)) preview.imageUrls.set(path, URL.createObjectURL(file));
+        const image = document.createElement('img');
+        image.alt = 'Importierte Anlage';
+        image.src = preview.imageUrls.get(path);
+        panel.append(image);
+        enableImageZoom([image]);
+      }
+    });
   }
-  $('#import-save').disabled = !!issues.length || !rows.length || !isAdmin();
+  $('#import-save').disabled = !!issues.length || (!rows.length && !updatesRules) || !isAdmin();
+}
+
+function disposeImportPreview() {
+  for (const url of importPreview?.imageUrls?.values() || []) URL.revokeObjectURL(url);
+  importPreview = null;
 }
 
 async function previewImport() {
@@ -58,12 +69,14 @@ async function previewImport() {
   const profile = currentProfile;
   try {
     const data = JSON.parse(await file.text());
-    if (currentProfile !== profile) return;
+    if (currentProfile !== profile || $('#import-file').files[0] !== file) return;
+    disposeImportPreview();
     importPreview = validateImport(data, originalSets, questions);
     importPreview.assets = prepareImportImages(importPreview);
+    importPreview.imageUrls = new Map();
     renderImportPreview();
   } catch {
-    importPreview = null;
+    disposeImportPreview();
     $('#import-save').disabled = true;
     $('#import-status').textContent = 'Die Datei konnte nicht als strukturierter Prüfungssatz gelesen werden.';
     $('#import-results').replaceChildren();
@@ -91,13 +104,21 @@ async function importAsset(path, file) {
 }
 
 async function saveImport() {
-  if (!importPreview || importPreview.issues.length || !importPreview.rows.length || !isAdmin() || $('#import-save').disabled) return;
+  if (!importPreview || importPreview.issues.length || (!importPreview.rows.length && !importPreview.updatesRules) || !isAdmin() || $('#import-save').disabled) return;
   const preview = importPreview;
-  $('#switch-profile').disabled = $('#import-preview').disabled = $('#import-save').disabled = true;
+  const inputs = ['#switch-profile', '#import-preview', '#import-file', '#import-images'].map($);
+  for (const control of inputs) control.disabled = true;
+  $('#import-save').disabled = true;
   try {
     const secured = await api('rpc/exam_import_storage_ready', { method: 'POST', body: '{}' });
     if (secured !== true) throw new Error('Der private Import-Bucket fehlt oder ist öffentlich.');
-    for (const [path, file] of preview.assets) await importAsset(path, file);
+    let uploaded = 0;
+    for (const [path, file] of preview.assets) {
+      $('#import-status').textContent = 'Anlagen werden geprüft und hochgeladen · ' + uploaded + '/' + preview.assets.size;
+      await importAsset(path, file);
+      uploaded++;
+    }
+    $('#import-status').textContent = 'Aufgaben und Prüfungsregeln werden gespeichert …';
     const result = await api('rpc/import_exam_package', {
       method: 'POST', body: JSON.stringify({ definition: preview.set, items: preview.rows })
     });
@@ -107,18 +128,20 @@ async function saveImport() {
     renderCategoryFilters();
     renderCategorySuggestions();
     renderQuestionsList();
-    $('#import-status').textContent = result + ' Aufgaben gespeichert · ' + preview.duplicates.length + ' Duplikate übersprungen.';
-    importPreview = null;
+    $('#import-status').textContent = result + ' Aufgaben gespeichert · ' + preview.duplicates.length + ' Duplikate übersprungen.'
+      + (preview.updatesRules ? ' Prüfungsregeln wurden aktualisiert.' : '');
+    disposeImportPreview();
+    $('#import-results').replaceChildren();
   } catch (error) {
     $('#import-status').textContent = error.message || 'Import fehlgeschlagen.';
     $('#import-save').disabled = false;
   } finally {
-    $('#switch-profile').disabled = $('#import-preview').disabled = false;
+    for (const control of inputs) control.disabled = false;
   }
 }
 
 for (const id of ['import-file', 'import-images']) $('#' + id).onchange = () => {
-  importPreview = null;
+  disposeImportPreview();
   $('#import-save').disabled = true;
   $('#import-status').textContent = '';
   $('#import-results').replaceChildren();
