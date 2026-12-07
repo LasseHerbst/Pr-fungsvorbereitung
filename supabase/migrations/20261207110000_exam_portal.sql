@@ -106,6 +106,7 @@ as $$
 declare
   package_key text := definition ->> 'key';
   old_definition jsonb;
+  stored_definition jsonb;
   source jsonb;
   item jsonb;
   image_path text;
@@ -120,20 +121,58 @@ begin
     or coalesce(definition ->> 'part', '') not in ('AP1', 'AP2')
     or coalesce(definition ->> 'term', '') = ''
     or coalesce(definition ->> 'year', '') !~ '^[0-9]{4}$'
-    or jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) = 0
+    or jsonb_typeof(items) is distinct from 'array'
+    or jsonb_typeof(definition -> 'sections') is distinct from 'array' or jsonb_array_length(definition -> 'sections') = 0
     or jsonb_typeof(definition -> 'files') is distinct from 'array' or jsonb_array_length(definition -> 'files') = 0 then
     raise exception 'Invalid exam package';
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(package_key, 0));
   select exam_sets.definition into old_definition from public.exam_sets where set_key = package_key;
+  if old_definition is null and jsonb_array_length(items) = 0 then
+    raise exception 'An initial package must include questions';
+  end if;
   if old_definition is not null and (
     (old_definition ->> 'year', old_definition ->> 'term', old_definition ->> 'part')
     is distinct from (definition ->> 'year', definition ->> 'term', definition ->> 'part')
   ) then
     raise exception 'Exam identity belongs to a different edition';
   end if;
-  insert into public.exam_sets values (package_key, definition)
+  if exists (
+    select 1
+    from jsonb_array_elements(coalesce(old_definition -> 'files', '[]')) as old_file
+    join jsonb_array_elements(definition -> 'files') as new_file
+      on old_file.value ->> 'name' = new_file.value ->> 'name'
+    where old_file.value ->> 'sha256' is distinct from new_file.value ->> 'sha256'
+       or old_file.value ->> 'pages' is distinct from new_file.value ->> 'pages'
+  ) then
+    raise exception 'An existing PDF name refers to a different file';
+  end if;
+
+  -- A new delivery can cover one area. Keep all existing sources and areas
+  -- that are absent from this delivery, under the same advisory lock.
+  select definition || jsonb_build_object(
+    'complete', coalesce((old_definition ->> 'complete')::boolean, false)
+                 or coalesce((definition ->> 'complete')::boolean, false),
+    'files', (
+      select coalesce(jsonb_agg(coalesce(previous.value, incoming.value)
+                               order by coalesce(previous.position, 9223372036854775807), incoming.position), '[]'::jsonb)
+      from jsonb_array_elements(coalesce(old_definition -> 'files', '[]')) with ordinality as previous(value, position)
+      full join jsonb_array_elements(definition -> 'files') with ordinality as incoming(value, position)
+        on previous.value ->> 'name' = incoming.value ->> 'name'
+    ),
+    'sections', (
+      select coalesce(jsonb_agg(
+        case when previous.value -> 'confirmed' = 'true'::jsonb
+               and coalesce(incoming.value -> 'confirmed', 'false'::jsonb) <> 'true'::jsonb
+          then previous.value else coalesce(incoming.value, previous.value) end
+        order by coalesce(previous.position, 9223372036854775807), incoming.position), '[]'::jsonb)
+      from jsonb_array_elements(coalesce(old_definition -> 'sections', '[]')) with ordinality as previous(value, position)
+      full join jsonb_array_elements(definition -> 'sections') with ordinality as incoming(value, position)
+        on previous.value ->> 'area' = incoming.value ->> 'area'
+    )
+  ) into stored_definition;
+  insert into public.exam_sets values (package_key, stored_definition)
     on conflict (set_key) do update set definition = excluded.definition;
 
   for source in select value from jsonb_array_elements(definition -> 'files') loop
