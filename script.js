@@ -2,19 +2,12 @@ const SUPABASE_URL = 'https://hhegggvsrcwyzbpyblxt.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_sv3o_ptV675_kwnGUYyVsg_u6JjFDxp';
 const IMAGE_BUCKET = 'question-images';
 
-const FALLBACK_PROFILES = [
-  { id: 1, display_name: 'Lasse', pin_code: '4827' },
-  { id: 2, display_name: 'Marie', pin_code: '6159' },
-  { id: 3, display_name: 'Rico', pin_code: '7342' },
-  { id: 4, display_name: 'Janosch', pin_code: '9581' },
-  { id: 5, display_name: 'Elias', pin_code: '3468' },
-  { id: 6, display_name: 'Etienne', pin_code: '8274' },
-  { id: 7, display_name: 'Reinhard', pin_code: '5693' },
-  { id: 8, display_name: 'Nist', pin_code: '2146' }
-];
+const ADMIN_PROFILE_ID = 1;
 
+let session = null;
+let sessionRefresh = null;
+let loginEvents = [];
 let questions = [];
-let profiles = [];
 let personalStats = new Map();
 let favoriteQuestionIds = new Set();
 let currentProfile = null;
@@ -29,7 +22,7 @@ let examResults = [];
 let examQuestionIndex = 0;
 let examScore = 0;
 let examTimerId = null;
-let examRemainingSeconds = 0;
+let examDeadline = null;
 
 const $ = selector => document.querySelector(selector);
 const escapeHtml = value => String(value ?? '')
@@ -41,8 +34,8 @@ const escapeHtml = value => String(value ?? '')
 
 const loginOverlay = $('#login-overlay');
 const loginForm = $('#login-form');
-const loginName = $('#login-name');
-const loginPin = $('#login-pin');
+const loginEmail = $('#login-email');
+const loginPassword = $('#login-password');
 const loginError = $('#login-error');
 const loginSubmit = $('#login-submit');
 const currentUserLabel = $('#current-user-label');
@@ -62,6 +55,14 @@ const statsSection = $('#stats-section');
 
 const questionForm = $('#question-form');
 const questionText = $('#question-text');
+const questionType = $('#question-type');
+const choiceFields = $('#choice-fields');
+const calculationFields = $('#calculation-fields');
+const correctValueInput = $('#correct-value');
+const unitInput = $('#answer-unit');
+const toleranceInput = $('#answer-tolerance');
+const solutionInput = $('#solution-path');
+const questionError = $('#question-error');
 const questionCategory = $('#question-category');
 const categorySuggestions = $('#category-suggestions');
 const questionImage = $('#question-image');
@@ -133,20 +134,89 @@ const loginHistorySync = $('#login-history-sync');
 const loginHistoryExport = $('#login-history-export');
 const loginHistoryList = $('#login-history-list');
 
+async function authRequest(path, body, token) {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_KEY,
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (!response.ok) {
+    const error = new Error(`Anmeldedienst meldet HTTP ${response.status}.`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+async function authHeaders() {
+  const active = session;
+  if (!active) throw new Error('Keine aktive Anmeldung.');
+  if (Number(active.expires_at) <= Date.now() / 1000 + 60) {
+    sessionRefresh ??= authRequest('token?grant_type=refresh_token', { refresh_token: active.refresh_token })
+      .then(updated => { if (session === active) session = updated; })
+      .finally(() => { sessionRefresh = null; });
+    await sessionRefresh;
+    if (session?.user.id !== active.user.id) throw new Error('Anmeldung beendet.');
+  }
+  return { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}` };
+}
+
 async function api(path, options = {}) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...options,
     headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
+      ...await authHeaders(),
       'Content-Type': 'application/json',
       Prefer: 'return=representation',
       ...(options.headers || {})
     }
   });
-  if (!response.ok) throw new Error((await response.text()) || `Datenbankfehler (${response.status})`);
+  if (!response.ok) {
+    const error = new Error((await response.text()) || `Datenbankfehler (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
+  if (response.status === 204) return null;
   const type = response.headers.get('content-type') || '';
   return type.includes('application/json') ? response.json() : null;
+}
+
+function parseDecimal(input) {
+  const text = input.trim();
+  if (!/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(text)) return null;
+  const value = Number(text.replace(',', '.'));
+  return Number.isFinite(value) ? value : null;
+}
+
+function isCorrectAnswer(question, answer) {
+  if (answer.type === 'choice') return answer.index === question.correctIndex;
+  if (!Number.isFinite(question.correctValue)) return false;
+  if (question.tolerance === 0) return answer.value === question.correctValue;
+  const difference = Math.abs(answer.value - question.correctValue);
+  const roundingError = Number.EPSILON * Math.max(Math.abs(answer.value), Math.abs(question.correctValue), question.tolerance);
+  return difference <= question.tolerance || difference - question.tolerance <= roundingError;
+}
+
+function imageUrl(value) {
+  if (!value) return null;
+  try {
+    const url = new URL(value.startsWith('questions/')
+      ? `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${value}`
+      : value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function showQuestionImage(element, url) {
+  element.style.display = url ? 'block' : 'none';
+  if (url) element.src = url;
+  else element.removeAttribute('src');
 }
 
 function normalizeQuestion(row) {
@@ -154,8 +224,8 @@ function normalizeQuestion(row) {
     id: Number(row.id),
     text: row.text || '',
     category: row.category || null,
-    image: row.image || null,
-    answers: Array.isArray(row.answers) ? row.answers.filter(answer => answer !== null && answer !== '') : [],
+    image: imageUrl(row.image),
+    answers: Array.isArray(row.answers) ? row.answers.map(answer => answer ?? '') : [],
     correctIndex: Number.isInteger(Number(row.correct_index)) ? Number(row.correct_index) : 0,
     questionType: row.question_type === 'calculation' ? 'calculation' : 'multiple_choice',
     correctValue: row.correct_value === null || row.correct_value === undefined ? null : Number(row.correct_value),
@@ -163,16 +233,6 @@ function normalizeQuestion(row) {
     tolerance: Number(row.tolerance) || 0,
     solutionPath: row.solution_path || ''
   };
-}
-
-async function loadProfiles() {
-  try {
-    const rows = await api('profiles?select=id,display_name,pin_code&order=display_name.asc');
-    return rows?.length ? rows : FALLBACK_PROFILES;
-  } catch (error) {
-    console.warn('Profile konnten nicht geladen werden.', error);
-    return FALLBACK_PROFILES;
-  }
 }
 
 async function loadQuestions() {
@@ -228,20 +288,16 @@ async function saveQuestion(question) {
 }
 
 async function deleteQuestion(id) {
-  await api(`questions?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await api('rpc/delete_group_question', {
+    method: 'POST',
+    body: JSON.stringify({ target_question: Number(id) })
+  });
 }
 
-async function savePersonalStat(questionId, stats) {
-  await api('user_question_stats', {
+async function savePersonalStat(questionId, correct) {
+  await api('rpc/record_question_answer', {
     method: 'POST',
-    headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-    body: JSON.stringify({
-      profile_id: currentProfile.id,
-      question_id: questionId,
-      correct_count: stats.correct,
-      wrong_count: stats.wrong,
-      last_answered_at: new Date().toISOString()
-    })
+    body: JSON.stringify({ answered_question: questionId, was_correct: correct })
   });
 }
 
@@ -310,8 +366,7 @@ async function uploadImageToStorage(file) {
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${IMAGE_BUCKET}/${objectPath}`, {
     method: 'POST',
     headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
+      ...await authHeaders(),
       'Content-Type': 'image/jpeg',
       'x-upsert': 'false'
     },
@@ -321,19 +376,21 @@ async function uploadImageToStorage(file) {
   return `${SUPABASE_URL}/storage/v1/object/public/${IMAGE_BUCKET}/${objectPath}`;
 }
 
+async function removeUploadedImage(url) {
+  const path = new URL(url).pathname.split('/').slice(-2).join('/');
+  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${IMAGE_BUCKET}`, {
+    method: 'DELETE',
+    headers: { ...await authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefixes: [path] })
+  });
+  if (!response.ok) throw new Error('Das ungenutzte Bild konnte nicht entfernt werden.');
+}
+
 function loadTheme() {
   const theme = localStorage.getItem('examAppTheme') || 'light';
   document.documentElement.setAttribute('data-theme', theme);
   const icon = $('.theme-icon');
   if (icon) icon.textContent = theme === 'dark' ? '☀️' : '🌙';
-}
-
-function fillLoginNames() {
-  loginName.innerHTML = '<option value="">Name auswählen …</option>' + profiles
-    .map(profile => `<option value="${profile.id}">${escapeHtml(profile.display_name)}</option>`)
-    .join('');
-  const saved = localStorage.getItem('examAppProfileId');
-  if (saved) loginName.value = saved;
 }
 
 function extractCategories() {
@@ -370,16 +427,23 @@ function renderCategorySuggestions() {
 }
 
 function showLogin() {
-  loginPin.value = '';
+  loginPassword.value = '';
   loginError.textContent = '';
   loginOverlay.classList.remove('hidden');
+  $('header').inert = true;
+  $('main').inert = true;
+  loginEmail.focus();
 }
 
 function hideLogin() {
   loginOverlay.classList.add('hidden');
+  $('header').inert = false;
+  $('main').inert = false;
+  btnEditor.focus();
 }
 
 function showSection(section) {
+  if (section === 'logins' && !isAdmin()) return;
   const sections = {
     editor: editorSection,
     quiz: quizSection,
@@ -398,10 +462,23 @@ function showSection(section) {
     if (element) element.style.display = name === section ? 'block' : 'none';
     if (buttons[name]) buttons[name].classList.toggle('active', name === section);
   });
-  if (section === 'quiz') showQuizStart();
-  if (section === 'exam') showExamStart();
   if (section === 'stats') renderStatistics();
-  if (section === 'logins') renderLoginHistory();
+  if (section === 'logins') void syncLoginHistory();
+}
+
+function updateQuestionType() {
+  const calculation = questionType.value === 'calculation';
+  choiceFields.hidden = choiceFields.disabled = calculation;
+  calculationFields.hidden = calculationFields.disabled = !calculation;
+  questionError.textContent = '';
+}
+
+function resetQuestionForm() {
+  questionForm.reset();
+  imagePreview.replaceChildren();
+  selectedImageFile = null;
+  resetAnswersToDefault();
+  updateQuestionType();
 }
 
 function resetAnswersToDefault() {
@@ -544,8 +621,7 @@ function showQuestion() {
   quizProgress.textContent = `Frage ${currentQuestionIndex + 1} von ${quizQueue.length}`;
   quizCategoryBadge.textContent = question.category || 'Ohne Kategorie';
   quizQuestionText.textContent = question.text;
-  quizQuestionImage.style.display = question.image ? 'block' : 'none';
-  quizQuestionImage.src = question.image || '';
+  showQuestionImage(quizQuestionImage, question.image);
   quizAnswers.innerHTML = '';
   quizFeedback.className = 'quiz-feedback';
   quizFeedback.textContent = '';
@@ -556,13 +632,26 @@ function showQuestion() {
 function renderInteractiveAnswer(question, container, onAnswer) {
   if (question.questionType === 'calculation') {
     const wrapper = document.createElement('div');
+    const inputId = `${container.id}-value`;
     const unit = question.answerUnit ? ` (${question.answerUnit})` : '';
-    wrapper.innerHTML = `<label for="numeric-answer">Deine Lösung${escapeHtml(unit)}</label><div class="calculation-answer"><input id="numeric-answer" type="text" inputmode="decimal" placeholder="z. B. 12,5" /><button type="button" class="quiz-answer-btn">Antwort prüfen</button></div>`;
+    wrapper.innerHTML = `<label for="${inputId}">Dein Ergebnis${escapeHtml(unit)}</label>
+      <div class="calculation-answer">
+        <input id="${inputId}" type="text" inputmode="decimal" placeholder="z. B. 12,5" />
+        <button type="button" class="quiz-answer-btn">Antwort abgeben</button>
+      </div>
+      <p class="form-error" aria-live="polite"></p>`;
     const input = wrapper.querySelector('input');
     const button = wrapper.querySelector('button');
+    const error = wrapper.querySelector('.form-error');
     const submit = () => {
-      const value = Number(String(input.value).trim().replace(',', '.'));
-      if (!Number.isFinite(value)) { input.focus(); return; }
+      if (button.disabled) return;
+      const value = parseDecimal(input.value);
+      if (value === null) {
+        error.textContent = 'Gib eine Zahl mit Komma oder Punkt ein.';
+        input.focus();
+        return;
+      }
+      error.textContent = '';
       button.disabled = true;
       input.disabled = true;
       onAnswer({ type: 'calculation', value, button });
@@ -572,49 +661,51 @@ function renderInteractiveAnswer(question, container, onAnswer) {
     container.appendChild(wrapper);
     return;
   }
-  shuffle(question.answers.map((answer, originalIndex) => ({ answer, originalIndex }))).forEach(item => {
+  shuffle(question.answers.map((answer, index) => ({ answer, index })).filter(item => item.answer)).forEach(item => {
     const button = document.createElement('button');
     button.className = 'quiz-answer-btn';
     button.type = 'button';
     button.textContent = item.answer;
-    button.addEventListener('click', () => onAnswer({ type: 'choice', index: item.originalIndex, button }));
+    button.dataset.answerIndex = item.index;
+    button.addEventListener('click', () => onAnswer({ type: 'choice', index: item.index, button }));
     container.appendChild(button);
   });
 }
 
-async function answerQuizQuestion(question, result) {
+function trackAnswer(question, correct) {
+  const stats = getPerformance(question);
+  if (correct) stats.correct++;
+  else stats.wrong++;
+  personalStats.set(question.id, stats);
+  const profile = currentProfile;
+  void savePersonalStat(question.id, correct).catch(error => {
+    console.error('Antwortstatistik konnte nicht gespeichert werden.', error);
+    if (currentProfile === profile) $('#app-status').textContent = 'Die letzte Antwort konnte nicht in deiner Statistik gespeichert werden.';
+  });
+}
+
+function answerQuizQuestion(question, result) {
   const buttons = [...quizAnswers.querySelectorAll('button')];
   buttons.forEach(button => { button.disabled = true; });
-  let correct = false;
-  if (result.type === 'calculation') {
-    correct = Math.abs(result.value - question.correctValue) <= question.tolerance;
-  } else {
-    correct = result.index === question.correctIndex;
+  const correct = isCorrectAnswer(question, result);
+  if (correct) score++;
+  result.button.classList.add(correct ? 'correct' : 'wrong');
+
+  if (!correct && result.type === 'choice') {
+    buttons.find(button => Number(button.dataset.answerIndex) === question.correctIndex)?.classList.add('correct');
   }
-  const stats = getPerformance(question);
-  if (correct) {
-    stats.correct++;
-    score++;
-    result.button.classList.add('correct');
-    quizFeedback.textContent = 'Richtig! 🎉';
-    quizFeedback.className = 'quiz-feedback show correct';
-  } else {
-    stats.wrong++;
-    result.button.classList.add('wrong');
-    if (result.type === 'choice') {
-      [...quizAnswers.querySelectorAll('.quiz-answer-btn')].forEach(button => {
-        if (button.textContent === question.answers[question.correctIndex]) button.classList.add('correct');
-      });
-    }
-    const solution = question.questionType === 'calculation'
-      ? ` Die richtige Lösung ist ${question.correctValue}${question.answerUnit ? ` ${question.answerUnit}` : ''}.`
-      : ' Die richtige Antwort ist markiert.';
-    quizFeedback.textContent = `Leider falsch.${solution}${question.solutionPath ? ` Lösungsweg: ${question.solutionPath}` : ''}`;
-    quizFeedback.className = 'quiz-feedback show wrong';
+  quizFeedback.textContent = correct ? 'Richtig!' : 'Leider falsch.';
+  quizFeedback.className = `quiz-feedback show ${correct ? 'correct' : 'wrong'}`;
+  if (question.questionType === 'calculation') {
+    const unit = question.answerUnit ? ` ${question.answerUnit}` : '';
+    const solution = document.createElement('div');
+    solution.className = 'solution-box';
+    solution.textContent = `Richtiges Ergebnis: ${question.correctValue ?? '–'}${unit}`;
+    if (question.solutionPath) solution.textContent += `\n\n${question.solutionPath}`;
+    quizFeedback.appendChild(solution);
   }
-  personalStats.set(question.id, stats);
   quizResults.push({ category: question.category || 'Ohne Kategorie', correct });
-  try { await savePersonalStat(question.id, stats); } catch (error) { console.error(error); }
+  trackAnswer(question, correct);
   nextQuestionBtn.style.display = 'inline-block';
 }
 
@@ -707,6 +798,7 @@ function renderDetailedStats() {
 
 function showExamStart() {
   clearInterval(examTimerId);
+  examDeadline = null;
   examStart.style.display = 'block';
   examActive.style.display = 'none';
   examEnd.style.display = 'none';
@@ -724,18 +816,27 @@ function startExam() {
   examResults = [];
   examQuestionIndex = 0;
   examScore = 0;
-  examRemainingSeconds = Math.max(1, Number(examDuration.value) || 60) * 60;
+  const minutes = Number(examDuration.value);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
+    examDuration.reportValidity();
+    return;
+  }
+  examDeadline = Date.now() + minutes * 60_000;
   examStart.style.display = 'none';
   examActive.style.display = 'block';
   examEnd.style.display = 'none';
-  examTimer.textContent = formatTime(examRemainingSeconds);
+  updateExamTimer();
   clearInterval(examTimerId);
-  examTimerId = setInterval(() => {
-    examRemainingSeconds--;
-    examTimer.textContent = formatTime(examRemainingSeconds);
-    if (examRemainingSeconds <= 0) finishExam();
-  }, 1000);
+  examTimerId = setInterval(updateExamTimer, 250);
   showExamQuestion();
+}
+
+function updateExamTimer() {
+  if (examDeadline === null) return;
+  const seconds = Math.max(0, Math.ceil((examDeadline - Date.now()) / 1000));
+  const formatted = formatTime(seconds);
+  if (examTimer.textContent !== formatted) examTimer.textContent = formatted;
+  if (seconds === 0) finishExam('Zeit abgelaufen.');
 }
 
 function showExamQuestion() {
@@ -743,8 +844,7 @@ function showExamQuestion() {
   examProgress.textContent = `Frage ${examQuestionIndex + 1} von ${examQueue.length}`;
   examCategoryBadge.textContent = question.category || 'Ohne Kategorie';
   examQuestionText.textContent = question.text;
-  examQuestionImage.style.display = question.image ? 'block' : 'none';
-  examQuestionImage.src = question.image || '';
+  showQuestionImage(examQuestionImage, question.image);
   examAnswers.innerHTML = '';
   examFeedback.className = 'quiz-feedback';
   examFeedback.textContent = '';
@@ -752,34 +852,40 @@ function showExamQuestion() {
   renderInteractiveAnswer(question, examAnswers, result => answerExamQuestion(question, result));
 }
 
-async function answerExamQuestion(question, result) {
-  [...examAnswers.querySelectorAll('button')].forEach(button => { button.disabled = true; });
-  const correct = result.type === 'calculation'
-    ? Math.abs(result.value - question.correctValue) <= question.tolerance
-    : result.index === question.correctIndex;
-  const stats = getPerformance(question);
-  if (correct) { stats.correct++; examScore++; result.button.classList.add('correct'); }
-  else { stats.wrong++; result.button.classList.add('wrong'); }
-  personalStats.set(question.id, stats);
+function answerExamQuestion(question, result) {
+  updateExamTimer();
+  if (examDeadline === null) return;
+  examAnswers.querySelectorAll('button').forEach(button => { button.disabled = true; });
+  const correct = isCorrectAnswer(question, result);
+  if (correct) examScore++;
   examResults.push({ category: question.category || 'Ohne Kategorie', correct });
-  try { await savePersonalStat(question.id, stats); } catch (error) { console.error(error); }
-  examFeedback.textContent = correct ? 'Antwort gespeichert.' : 'Antwort gespeichert.';
-  examFeedback.className = `quiz-feedback show ${correct ? 'correct' : 'wrong'}`;
+  trackAnswer(question, correct);
+  examFeedback.textContent = 'Antwort gespeichert.';
+  examFeedback.className = 'quiz-feedback show';
   examNextBtn.style.display = 'inline-block';
 }
 
 function nextExamQuestion() {
+  updateExamTimer();
+  if (examDeadline === null) return;
   examQuestionIndex++;
   if (examQuestionIndex >= examQueue.length) finishExam();
   else showExamQuestion();
 }
 
-function finishExam() {
+function finishExam(reason = '') {
+  if (examDeadline === null) return;
   clearInterval(examTimerId);
+  examDeadline = null;
   examStart.style.display = 'none';
   examActive.style.display = 'none';
   examEnd.style.display = 'block';
-  examResult.textContent = `Ergebnis: ${examScore} von ${examQueue.length} Fragen richtig.`;
+  const unanswered = examQueue.length - examResults.length;
+  examResult.textContent = [
+    reason,
+    `Ergebnis: ${examScore} von ${examQueue.length} Fragen richtig.`,
+    unanswered ? `Unbeantwortet: ${unanswered}.` : ''
+  ].filter(Boolean).join(' ');
   renderCategoryResult(examCategoryResult, examResults);
   renderStatistics();
 }
@@ -793,98 +899,95 @@ function printExam() {
   if (!popup) { alert('Bitte erlaube Pop-ups, um die Prüfung zu drucken.'); return; }
   popup.document.write(`<!doctype html><html lang="de"><head><title>Prüfungssimulation</title><style>body{font-family:Arial,sans-serif;margin:28px;color:#111}section{break-inside:avoid;margin:0 0 28px}img{max-width:100%;max-height:300px}li{margin:7px 0}</style></head><body><h1>Prüfungssimulation</h1>${body}</body></html>`);
   popup.document.close();
-  popup.focus();
-  popup.print();
+  popup.opener = null;
+  Promise.allSettled([...popup.document.images].map(image => image.decode())).then(() => {
+    if (popup.closed) return;
+    popup.focus();
+    popup.print();
+  });
 }
 
-function loadLoginEvents() {
-  try { return JSON.parse(localStorage.getItem('examAppLoginEvents') || '[]'); } catch { return []; }
+function isAdmin() {
+  return Number(currentProfile?.id) === ADMIN_PROFILE_ID;
 }
 
-function saveLoginEvents(events) {
-  localStorage.setItem('examAppLoginEvents', JSON.stringify(events));
-}
-
-function addLoginEvent(profile) {
-  const events = loadLoginEvents();
-  const entry = { profileId: profile.id, displayName: profile.display_name, timestamp: new Date().toISOString(), synced: false };
-  events.unshift(entry);
-  saveLoginEvents(events.slice(0, 500));
-  // Try to sync to Supabase (login_events). If table/policies are not present this will silently fail.
-  (async () => {
-    try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/login_events`, {
-        method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify({ profile_id: entry.profileId, display_name: entry.displayName, action: 'login', timestamp: entry.timestamp })
-      });
-      if (res.ok) {
-        // mark synced locally
-        const all = loadLoginEvents();
-        const idx = all.findIndex(e => e.timestamp === entry.timestamp && e.profileId === entry.profileId);
-        if (idx !== -1) {
-          all[idx].synced = true;
-          saveLoginEvents(all);
-          renderLoginHistory();
-        }
-      } else {
-        console.warn('Login sync rejected', await res.text().catch(() => null));
-      }
-    } catch (err) {
-      console.warn('Login sync failed', err);
+async function syncLoginHistory() {
+  if (!isAdmin() || loginHistorySync.disabled) return;
+  const profile = currentProfile;
+  loginHistorySync.disabled = loginHistoryExport.disabled = true;
+  loginHistoryList.textContent = 'Anmeldungen werden geladen …';
+  try {
+    const rows = [];
+    const size = 200;
+    for (let offset = 0; currentProfile === profile; offset += size) {
+      const page = await api(`app_login_history?select=profile_id,display_name,logged_in_at&order=logged_in_at.desc,session_id.desc&limit=${size}&offset=${offset}`);
+      rows.push(...page);
+      if (page.length < size) break;
     }
-  })();
+    if (currentProfile !== profile) return;
+    loginEvents = rows;
+    const profiles = new Map(rows.map(row => [row.profile_id, row.display_name]));
+    const selected = loginHistoryProfile.value;
+    loginHistoryProfile.innerHTML = '<option value="">Alle</option>' + [...profiles]
+      .sort((a, b) => a[1].localeCompare(b[1], 'de'))
+      .map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`).join('');
+    loginHistoryProfile.value = profiles.has(Number(selected)) ? selected : '';
+    renderLoginHistory();
+  } catch (error) {
+    if (currentProfile !== profile) return;
+    console.error('Anmeldeverlauf konnte nicht geladen werden.', error);
+    loginEvents = [];
+    loginHistoryList.textContent = 'Der Anmeldeverlauf konnte nicht geladen werden.';
+  } finally {
+    if (currentProfile === profile) {
+      loginHistorySync.disabled = loginHistoryExport.disabled = false;
+    }
+  }
+}
+
+function filteredLoginEvents() {
+  if (!isAdmin()) return [];
+  const profile = loginHistoryProfile.value;
+  const from = loginHistoryFrom.value ? new Date(`${loginHistoryFrom.value}T00:00:00`) : null;
+  const until = loginHistoryTo.value ? new Date(`${loginHistoryTo.value}T00:00:00`) : null;
+  if (until) until.setDate(until.getDate() + 1);
+  return loginEvents.filter(event => {
+    const time = new Date(event.logged_in_at);
+    return (!profile || String(event.profile_id) === profile) &&
+      (!from || time >= from) && (!until || time < until);
+  });
 }
 
 function renderLoginHistory() {
-  if (!loginHistoryList) return;
-  const profileValue = loginHistoryProfile?.value || '';
-  const from = loginHistoryFrom?.value ? new Date(`${loginHistoryFrom.value}T00:00:00`) : null;
-  const to = loginHistoryTo?.value ? new Date(`${loginHistoryTo.value}T23:59:59`) : null;
-  const events = loadLoginEvents().filter(event => {
-    const time = new Date(event.timestamp);
-    return (!profileValue || String(event.profileId) === profileValue) && (!from || time >= from) && (!to || time <= to);
-  });
-  loginHistoryList.innerHTML = events.length ? events.map(event => `<article class="question-card"><strong>${escapeHtml(event.displayName)}</strong><p class="muted-text">Anmeldung: ${new Date(event.timestamp).toLocaleString('de-DE')}</p></article>`).join('') : '<div class="empty-stats">Keine Anmeldeereignisse für diesen Filter.</div>';
-}
-
-function populateLoginHistoryProfiles() {
-  if (!loginHistoryProfile) return;
-  loginHistoryProfile.innerHTML = '<option value="">Alle</option>' + profiles.map(profile => `<option value="${profile.id}">${escapeHtml(profile.display_name)}</option>`).join('');
+  if (!isAdmin()) return;
+  const events = filteredLoginEvents();
+  loginHistoryList.innerHTML = events.length ? events.map(event =>
+    `<article class="question-card"><strong>${escapeHtml(event.display_name)}</strong><p class="muted-text">${new Date(event.logged_in_at).toLocaleString('de-DE')}</p></article>`
+  ).join('') : '<div class="empty-stats">Keine Anmeldeereignisse für diesen Filter.</div>';
 }
 
 function exportLoginHistory() {
-  const rows = loadLoginEvents();
-  const csv = ['Name;Zeitpunkt', ...rows.map(event => `"${String(event.displayName).replace(/"/g, '""')}";"${new Date(event.timestamp).toLocaleString('de-DE')}"`)].join('\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  if (!isAdmin()) return;
+  const csvCell = value => {
+    const text = String(value);
+    const safeText = /^\s*[=+@-]|^[\t\r\n]/.test(text) ? `'${text}` : text;
+    return `"${safeText.replace(/"/g, '""')}"`;
+  };
+  const rows = filteredLoginEvents().map(event => [
+    event.display_name, new Date(event.logged_in_at).toLocaleString('de-DE')
+  ].map(csvCell).join(';'));
+  const csv = ['Name;Zeitpunkt', ...rows].join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = 'anmeldeverlauf.csv';
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function init() {
+function init() {
   loadTheme();
-  profiles = await loadProfiles();
-  fillLoginNames();
-  populateLoginHistoryProfiles();
-  try {
-    questions = await loadQuestions();
-  } catch (error) {
-    console.error(error);
-    questions = [];
-    loginError.textContent = 'Fragen konnten nicht geladen werden. Prüfe Internetverbindung und Supabase-Einstellungen.';
-  }
-  extractCategories();
-  renderCategoryFilters();
-  renderCategorySuggestions();
-  renderQuestionsList();
+  resetQuestionForm();
   showQuizStart();
   showExamStart();
   showLogin();
@@ -892,36 +995,71 @@ async function init() {
 
 loginForm.addEventListener('submit', async event => {
   event.preventDefault();
-  const profile = profiles.find(item => String(item.id) === loginName.value);
-  const pin = loginPin.value.trim();
-  if (!profile || !/^\d{4}$/.test(pin) || profile.pin_code !== pin) {
-    loginError.textContent = 'Name oder PIN ist nicht korrekt.';
-    loginPin.value = '';
-    loginPin.focus();
-    return;
-  }
+  loginError.textContent = '';
   loginSubmit.disabled = true;
   try {
+    session = await authRequest('token?grant_type=password', {
+      email: loginEmail.value.trim(),
+      password: loginPassword.value
+    });
+    const [profile] = await api(`profiles?select=id,display_name&auth_user_id=eq.${encodeURIComponent(session.user.id)}`);
+    if (!profile) {
+      session = null;
+      loginError.textContent = 'Dein Konto ist noch keinem Profil der Lerngruppe zugeordnet.';
+      return;
+    }
+    const loadedQuestions = await loadQuestions();
     currentProfile = profile;
+    questions = loadedQuestions;
     await Promise.all([loadPersonalStats(), loadFavorites()]);
-    localStorage.setItem('examAppProfileId', String(profile.id));
-    currentUserLabel.textContent = `Angemeldet: ${profile.display_name}`;
-    addLoginEvent(profile);
-    hideLogin();
+    extractCategories();
+    renderCategoryFilters();
+    renderCategorySuggestions();
     renderQuestionsList();
     renderStatistics();
-    renderLoginHistory();
+    currentUserLabel.textContent = `Angemeldet: ${profile.display_name}`;
+    btnLogins.hidden = loginHistorySection.hidden = !isAdmin();
+    showSection('editor');
+    hideLogin();
+  } catch (error) {
+    const hadSession = !!session;
+    session = currentProfile = null;
+    loginError.textContent = error.status === 400 || error.status === 401
+      ? 'E-Mail oder Passwort ist ungültig.'
+      : hadSession
+        ? 'Die Daten der Lerngruppe konnten nicht geladen werden.'
+        : 'Der Anmeldedienst ist momentan nicht erreichbar.';
+    if (hadSession) console.error('Lerngruppendaten konnten nicht geladen werden.', error);
   } finally {
+    loginPassword.value = '';
     loginSubmit.disabled = false;
   }
 });
 
-switchProfileBtn.addEventListener('click', () => {
-  currentProfile = null;
+switchProfileBtn.addEventListener('click', async () => {
+  const loggedOut = session;
+  session = currentProfile = null;
+  questions = [];
+  loginEvents = [];
   personalStats = new Map();
   favoriteQuestionIds = new Set();
-  localStorage.removeItem('examAppProfileId');
+  btnLogins.hidden = loginHistorySection.hidden = true;
+  loginHistorySync.disabled = loginHistoryExport.disabled = false;
+  loginHistoryList.replaceChildren();
+  questionsList.replaceChildren();
+  quizAnswers.replaceChildren();
+  examAnswers.replaceChildren();
+  $('#app-status').textContent = '';
+  currentUserLabel.textContent = 'Nicht angemeldet';
+  resetQuestionForm();
+  showQuizStart();
+  showExamStart();
+  showSection('editor');
   showLogin();
+  if (loggedOut) {
+    try { await authRequest('logout?scope=local', undefined, loggedOut.access_token); }
+    catch (error) { console.warn('Die Sitzung konnte serverseitig nicht beendet werden.', error); }
+  }
 });
 
 themeToggle.addEventListener('click', () => {
@@ -950,6 +1088,7 @@ questionImage.addEventListener('change', event => {
   selectedImageFile = file;
   const reader = new FileReader();
   reader.onload = loadEvent => {
+    if (selectedImageFile !== file) return;
     const image = document.createElement('img');
     image.src = loadEvent.target.result;
     image.alt = 'Bildvorschau';
@@ -971,42 +1110,67 @@ answersContainer.addEventListener('click', event => {
   updateRemoveButtons();
 });
 
-clearFormBtn.addEventListener('click', () => {
-  questionForm.reset();
-  imagePreview.innerHTML = '';
-  selectedImageFile = null;
-  resetAnswersToDefault();
-});
+questionType.addEventListener('change', updateQuestionType);
+clearFormBtn.addEventListener('click', resetQuestionForm);
 
 questionForm.addEventListener('submit', async event => {
   event.preventDefault();
-  const rows = [...answersContainer.querySelectorAll('.answer-row')];
-  const answers = rows.map(row => row.querySelector('.answer-input').value.trim());
-  const correctIndex = rows.findIndex(row => row.querySelector('input[type="radio"]').checked);
-  if (!questionText.value.trim() || answers.some(answer => !answer) || correctIndex < 0) {
-    alert('Bitte fülle die Frage, alle Antworten und die richtige Antwort aus.');
+  const profile = currentProfile;
+  if (!profile) return;
+  questionError.textContent = '';
+  const text = questionText.value.trim();
+  if (!text) {
+    questionError.textContent = 'Gib eine Frage ein.';
     return;
   }
+
+  const category = questionCategory.value.trim() || null;
+  const calculation = questionType.value === 'calculation';
+  const question = { text, category, questionType: questionType.value, answers: [], correctIndex: 0 };
+  if (calculation) {
+    question.correctValue = parseDecimal(correctValueInput.value);
+    question.tolerance = parseDecimal(toleranceInput.value);
+    question.answerUnit = unitInput.value.trim();
+    question.solutionPath = solutionInput.value.trim();
+    if (question.correctValue === null || question.tolerance === null || question.tolerance < 0) {
+      questionError.textContent = 'Gib ein gültiges Ergebnis und eine Abweichung ab 0 ein.';
+      return;
+    }
+  } else {
+    const rows = [...answersContainer.querySelectorAll('.answer-row')];
+    question.answers = rows.map(row => row.querySelector('.answer-input').value.trim());
+    question.correctIndex = rows.findIndex(row => row.querySelector('input[type="radio"]').checked);
+    if (question.answers.length < 2 || question.answers.some(answer => !answer) || question.correctIndex < 0) {
+      questionError.textContent = 'Fülle mindestens zwei Antworten aus und markiere die richtige.';
+      return;
+    }
+  }
+
   const button = questionForm.querySelector('button[type="submit"]');
-  button.disabled = true;
+  button.disabled = switchProfileBtn.disabled = clearFormBtn.disabled = true;
   button.textContent = selectedImageFile ? 'Bild wird hochgeladen …' : 'Wird gespeichert …';
   try {
-    const image = selectedImageFile ? await uploadImageToStorage(selectedImageFile) : null;
-    const saved = await saveQuestion({ text: questionText.value.trim(), category: questionCategory.value.trim() || null, image, answers, correctIndex, questionType: 'multiple_choice' });
+    question.image = selectedImageFile ? await uploadImageToStorage(selectedImageFile) : null;
+    let saved;
+    try {
+      saved = await saveQuestion(question);
+    } catch (error) {
+      if (question.image && error.status >= 400 && error.status < 500) {
+        await removeUploadedImage(question.image).catch(console.error);
+      }
+      throw error;
+    }
     questions.unshift(normalizeQuestion(saved));
     extractCategories();
     renderCategoryFilters();
     renderCategorySuggestions();
     renderQuestionsList();
-    questionForm.reset();
-    imagePreview.innerHTML = '';
-    selectedImageFile = null;
-    resetAnswersToDefault();
+    resetQuestionForm();
   } catch (error) {
     console.error(error);
-    alert('Speichern fehlgeschlagen. Prüfe bei Bildern die Storage-Regeln des Buckets question-images.');
+    questionError.textContent = 'Die Frage konnte nicht gespeichert werden. Deine Eingaben bleiben im Formular.';
   } finally {
-    button.disabled = false;
+    button.disabled = switchProfileBtn.disabled = clearFormBtn.disabled = false;
     button.textContent = 'Frage speichern';
   }
 });
@@ -1024,13 +1188,13 @@ resetStatsBtn.addEventListener('click', async () => {
 });
 startExamBtn?.addEventListener('click', startExam);
 restartExamBtn?.addEventListener('click', startExam);
-quitExamBtn?.addEventListener('click', finishExam);
+quitExamBtn?.addEventListener('click', () => finishExam('Prüfung vorzeitig beendet.'));
 examNextBtn?.addEventListener('click', nextExamQuestion);
 examPrintBtn?.addEventListener('click', printExam);
 loginHistoryProfile?.addEventListener('change', renderLoginHistory);
 loginHistoryFrom?.addEventListener('change', renderLoginHistory);
 loginHistoryTo?.addEventListener('change', renderLoginHistory);
-loginHistorySync?.addEventListener('click', () => { renderLoginHistory(); alert('Der Anmeldeverlauf wird derzeit lokal im Browser gespeichert.'); });
+loginHistorySync?.addEventListener('click', syncLoginHistory);
 loginHistoryExport?.addEventListener('click', exportLoginHistory);
 
 init();

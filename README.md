@@ -1,28 +1,22 @@
-Supabase setup: login_events table
+# Prüfungsvorbereitung
 
-This project records local login events in localStorage and attempts to sync them to a Supabase table named `login_events`.
+Statische Web-App für die Lerngruppe. GitHub Pages veröffentlicht HTML, CSS und JavaScript. Supabase speichert Fragen, Antwortstatistik, Merkliste und erfolgreiche Anmeldungen.
 
-Run the SQL below in Supabase SQL editor (or via psql) to create the table:
+## Supabase und Veröffentlichung
 
--- Create table for login events
-CREATE TABLE public.login_events (
-  id bigserial PRIMARY KEY,
-  profile_id text NOT NULL,
-  display_name text,
-  action text NOT NULL DEFAULT 'login',
-  timestamp timestamptz NOT NULL DEFAULT now()
-);
+1. Im bestehenden Supabase-Projekt die Datenbank sichern und den Storage-Bucket `question-images` prüfen. Öffentliche Bild-URLs werden weiterhin für vorhandene Fragen verwendet. Beim Wechsel in ein anderes Projekt müssen auch Fragen, Profile, persönliche Daten und Bilder übernommen werden.
+2. In einem Testprojekt mit vergleichbarem Schema und anschließend im Zielprojekt die [Migration](supabase/migrations/20261207090000_group_auth.sql) ausführen. Sie aktiviert RLS und sperrt den bisherigen PIN-Login über die Daten-API. Die bestehenden Profil-IDs, Fragen, Statistiken und Merkeinträge bleiben erhalten.
+3. Je Person ein Supabase-Auth-Konto mit E-Mail und einem neuen individuellen Passwort einrichten. Die öffentliche Registrierung kann in Supabase deaktiviert werden. Jede Auth-Benutzer-ID dem jeweiligen **bestehenden** Profil zuordnen. Das Profil mit der ID 1 erhält den Anmeldeverlauf.
 
--- Recommended index for queries by profile and time
-CREATE INDEX IF NOT EXISTS idx_login_events_profile_ts ON public.login_events (profile_id, timestamp DESC);
+   ```sql
+   update public.profiles
+   set auth_user_id = '<UUID aus Authentication > Users>'::uuid
+   where id = 1;
+   ```
 
-Notes
-- The app attempts to POST to the REST endpoint `/rest/v1/login_events` using the configured SUPABASE_URL and SUPABASE_KEY in script.js. Ensure your Supabase project's REST settings and RLS policies allow inserts from the key you use.
-- If you use Row Level Security (RLS), either disable it for this table or create a policy that allows the service key to insert rows.
+4. Die Projekt-URL und den zugehörigen Publishable-Key in `script.js` überprüfen. GitHub Pages benötigt ausschließlich den Publishable-Key.
+5. Als Profil 1 und als reguläres Profil anmelden. Fragen und Bilder prüfen, eine Rechenaufgabe mit Toleranz anlegen, Quiz und Prüfung ausführen, anschließend den Anmeldeverlauf mit Filter und CSV prüfen.
 
-Troubleshooting
-- If events are not appearing in the Supabase table, check browser console for errors and run the `syncPendingLoginEvents()` function in the console to retry.
-- The app stores events locally under the `loginEvents` key in localStorage; unsynced events have `synced:false`.
+Der Verlauf beginnt mit der neuen Anmeldung und wird serverseitig beim Erstellen einer Auth-Sitzung erfasst. Ältere Browser-Ereignisse und Einträge aus der optionalen Tabelle `login_events` werden nicht übernommen.
 
-Example: verify with SQL
-SELECT * FROM public.login_events ORDER BY timestamp DESC LIMIT 50;
+Frühere PINs aus der Git-Historie gelten als offengelegt. Die Migration entzieht Browsern den Zugriff auf `pin_code`. Nach der Umstellung kann die alte Spalte im Rahmen einer separaten Datenbankwartung entfernt werden.

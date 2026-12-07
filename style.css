@@ -108,7 +108,7 @@ section {
 
 label { display: block; font-size: .93rem; font-weight: 650; margin: 18px 0 7px; }
 .optional { font-weight: 400; color: var(--text-secondary); }
-input[type="text"], input[type="password"], input[type="file"], textarea, select {
+input[type="text"], input[type="email"], input[type="password"], input[type="file"], textarea, select {
   display: block;
   width: 100%;
   border: 1px solid var(--border);
@@ -266,4 +266,28 @@ button:disabled { opacity: .58; cursor: not-allowed; transform: none !important;
   .user-menu { flex-wrap: wrap; }
   .form-actions > * { width: 100%; }
   .login-card { padding: 26px 22px; }
+}
+
+[hidden] { display: none !important; }
+#question-form fieldset { border: 0; min-width: 0; padding: 0; }
+#app-status:empty, #question-error:empty, .calculation-answer + .form-error:empty { display: none; }
+#exam-answers { display: grid; gap: 10px; margin-top: 18px; }
+#exam-question-image, .question-card img {
+  display: block;
+  max-width: 100%;
+  max-height: 340px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.calculation-answer { display: flex; flex-wrap: wrap; gap: 10px; }
+.calculation-answer input { flex: 1 1 10rem; min-width: 0; }
+.solution-box {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
