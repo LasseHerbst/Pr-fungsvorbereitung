@@ -14,6 +14,14 @@
       <h1 id="login-title">Prüfungsvorbereitung</h1>
       <p class="login-subtitle">Melde dich mit deinem Konto für die Lerngruppe an.</p>
 
+      <form id="invite-form" hidden>
+        <label for="invite-password">Neues Passwort</label>
+        <input id="invite-password" type="password" autocomplete="new-password" minlength="12" required />
+        <p id="invite-status" aria-live="polite"></p>
+        <button type="submit">Passwort festlegen</button>
+        <button id="invite-cancel" type="button">Zur Anmeldung</button>
+      </form>
+
       <form id="login-form">
         <label for="login-email">E-Mail</label>
         <input id="login-email" type="email" autocomplete="username" required />
@@ -428,7 +436,7 @@
     </section>
   </main>
   <script src="portal-data.js" defer></script>
-  <script src="script.js?v=20261207-2" defer></script>
+  <script src="script.js?v=20261207-3" defer></script>
   <script src="portal-ui.js" defer></script>
   <script src="portal-exam.js" defer></script>
   <script src="portal-import.js" defer></script>

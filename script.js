@@ -123,9 +123,9 @@ const loginHistorySync = $('#login-history-sync');
 const loginHistoryExport = $('#login-history-export');
 const loginHistoryList = $('#login-history-list');
 
-async function authRequest(path, body, token) {
+async function authRequest(path, body, token, method = 'POST') {
   const response = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
-    method: 'POST',
+    method,
     headers: {
       apikey: SUPABASE_KEY,
       'Content-Type': 'application/json',
@@ -917,11 +917,63 @@ function exportLoginHistory() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function beginInvitation() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (params.get('type') !== 'invite' && !params.has('error_code')) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  let token = params.get('access_token');
+  if (params.get('type') !== 'invite' || !token) {
+    loginError.textContent = 'Dieser Anmeldelink ist ungültig oder abgelaufen.';
+    return;
+  }
+
+  const form = $('#invite-form');
+  const password = $('#invite-password');
+  const submit = form.querySelector('button[type="submit"]');
+  const status = $('#invite-status');
+  loginForm.hidden = true;
+  form.hidden = false;
+  password.focus();
+
+  const showNormalLogin = message => {
+    token = null;
+    form.hidden = true;
+    loginForm.hidden = false;
+    loginError.textContent = message;
+  };
+
+  $('#invite-cancel').onclick = () => showNormalLogin('');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!token || submit.disabled) return;
+    submit.disabled = true;
+    $('#invite-cancel').disabled = true;
+    status.textContent = '';
+    try {
+      const account = await authRequest('user', { password: password.value }, token, 'PUT');
+      loginEmail.value = account?.email || '';
+      showNormalLogin('Passwort gespeichert. Du kannst dich jetzt anmelden.');
+      loginPassword.focus();
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        showNormalLogin('Deine Einladung ist abgelaufen. Bitte fordere eine neue Einladung an.');
+      } else {
+        status.textContent = 'Das Passwort konnte nicht gespeichert werden. Prüfe das Passwort und versuche es erneut.';
+      }
+    } finally {
+      password.value = '';
+      submit.disabled = false;
+      $('#invite-cancel').disabled = false;
+    }
+  });
+}
+
 function init() {
   loadTheme();
   resetQuestionForm();
   showQuizStart();
   showLogin();
+  beginInvitation();
 }
 
 loginForm.addEventListener('submit', async event => {
