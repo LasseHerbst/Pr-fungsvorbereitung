@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Prüfungsvorbereitung</title>
-  <link rel="stylesheet" href="style.css?v=20261207-1" />
+  <link rel="stylesheet" href="style.css?v=20261207-2" />
 </head>
 <body>
   <!-- Vollbild-Login -->
@@ -46,9 +46,12 @@
       </div>
 
       <nav aria-label="Hauptnavigation">
-        <button id="btn-editor" class="active" type="button">Fragen-Editor</button>
+        <button id="btn-home" class="active" type="button">Start</button>
+        <button id="btn-editor" type="button">Fragen-Editor</button>
         <button id="btn-quiz" type="button">Lern- &amp; Quiz-Modus</button>
         <button id="btn-exam" type="button">🎯 Prüfungssimulation</button>
+        <button id="btn-practice" type="button">Praxis</button>
+        <button id="btn-import" type="button" hidden>Import</button>
         <button id="btn-logins" type="button" hidden>Anmeldeverlauf</button>
         <button id="btn-stats" type="button">Meine Statistik</button>
       </nav>
@@ -57,6 +60,72 @@
 
   <main>
     <p id="app-status" class="form-error" role="status"></p>
+    <section id="home-section">
+      <h2>Deine Prüfungsvorbereitung</h2>
+      <div class="portal-grid">
+        <button type="button" data-portal-open="quiz">Thema üben</button>
+        <button type="button" data-portal-open="errors">Fehler wiederholen</button>
+        <button type="button" data-portal-open="exam">Prüfung simulieren</button>
+        <button type="button" data-portal-open="practice">Praxis/Fachgespräch</button>
+      </div>
+      <h3>Hier passieren dir die meisten Fehler</h3>
+      <ul id="home-errors"></ul>
+      <details class="filter-group">
+        <summary>Prüfungsübersicht für die IHK Pfalz</summary>
+        <p>AP1 zählt 40 % und AP2 60 % des Gesamtergebnisses.</p>
+        <ul>
+          <li>Systementwurf · 105 Minuten · 20 % innerhalb der AP2</li>
+          <li>Funktions- und Systemanalyse · 105 Minuten · 20 % innerhalb der AP2</li>
+          <li>Wirtschafts- und Sozialkunde · 60 Minuten · 10 % innerhalb der AP2</li>
+          <li>Arbeitsauftrag · Praxis · 50 % innerhalb der AP2</li>
+        </ul>
+        <p>Für Originalsimulationen gelten die PAL-Unterlagen zum ausgewählten Termin.</p>
+      </details>
+    </section>
+    <section id="practice-section" style="display:none">
+      <h2>Praxis und Fachgespräch</h2>
+      <div class="portal-grid">
+        <article class="question-card">
+          <h3>AP1 · Komplexe Arbeitsaufgabe</h3>
+          <p>Schriftliche Aufgaben, praktische Durchführung und situative Gesprächsphasen gehören zu derselben Arbeitsaufgabe. Übe, wie du Entscheidungen während der Arbeit begründest.</p>
+          <button type="button" data-practice="ap1">AP1-Aufgaben üben</button>
+        </article>
+        <article class="question-card">
+          <h3>AP2 · Arbeitsauftrag</h3>
+          <label for="practice-variant">Prüfungsvariante</label>
+          <select id="practice-variant">
+            <option value="pal">Praktische PAL-Aufgabe</option>
+            <option value="company">Betrieblicher Auftrag</option>
+          </select>
+          <p id="practice-summary"></p>
+          <button type="button" data-practice="work">Arbeitsauftrag üben</button>
+        </article>
+      </div>
+      <h3>Übungsleitfaden</h3>
+      <div id="practice-phases"></div>
+    </section>
+    <section id="import-section" style="display:none" hidden>
+      <h2>Prüfungsunterlagen importieren</h2>
+      <p>Wähle die aufbereiteten JSON-Daten und bei Bedarf die zugehörigen Bilddateien. Prüfe danach Aufgaben, Anlagen und Lösungsstatus.</p>
+      <label for="import-file">Strukturierter Prüfungssatz (.json)</label>
+      <input id="import-file" type="file" accept=".json,application/json">
+      <label for="import-images">Anlagen als PNG, JPEG oder WebP</label>
+      <input id="import-images" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+      <div class="form-actions">
+        <button id="import-preview" type="button">Vorschau prüfen</button>
+        <button id="import-save" type="button" disabled>In Supabase speichern</button>
+      </div>
+      <p id="import-status" role="status"></p>
+      <div id="import-results"></div>
+    </section>
+    <dialog id="image-dialog" aria-label="Anlage vergrößern">
+      <form method="dialog"><button class="secondary-button" type="submit">Schließen</button></form>
+      <div class="image-controls">
+        <button id="image-smaller" type="button" class="secondary-button">−</button>
+        <button id="image-larger" type="button" class="secondary-button">+</button>
+      </div>
+      <div class="image-scroll"><img id="image-full" alt="Vergrößerte Anlage"></div>
+    </dialog>
     <!-- Editor -->
     <section id="editor-section">
       <div class="section-heading">
@@ -74,6 +143,12 @@
         <input type="text" id="question-category" placeholder="z. B. PLC, Elektrotechnik oder PROFINET" />
         <div id="category-suggestions" class="category-suggestions"></div>
 
+        <div class="portal-grid">
+          <div><label for="question-area">Prüfungsbereich</label><select id="question-area" required></select></div>
+          <div><label for="question-topic">Thema</label><select id="question-topic" required></select></div>
+          <div id="question-practice-field" hidden><label for="question-practice">Praxisvariante</label>
+          <select id="question-practice"><option value="pal">Praktische PAL-Aufgabe</option><option value="company">Betrieblicher Auftrag</option></select></div>
+        </div>
         <label for="question-image">Bild <span class="optional">(optional)</span></label>
         <input type="file" id="question-image" accept="image/*" />
         <div id="image-preview" class="image-preview"></div>
@@ -82,6 +157,7 @@
         <select id="question-type">
           <option value="multiple_choice">Multiple Choice</option>
           <option value="calculation">Rechenaufgabe</option>
+          <option value="open">Offene Aufgabe</option>
         </select>
 
         <fieldset id="choice-fields">
@@ -103,9 +179,11 @@
           <label for="answer-tolerance">Zulässige absolute Abweichung</label>
           <input id="answer-tolerance" type="text" inputmode="decimal" value="0" required />
 
-          <label for="solution-path">Lösungsweg <span class="optional">(optional)</span></label>
-          <textarea id="solution-path" rows="3"></textarea>
         </fieldset>
+        <div id="open-points" hidden><label for="question-points">Maximale Teilpunkte</label>
+        <input id="question-points" type="number" min="0.5" step="0.5" value="1"></div>
+        <label for="solution-path">Begründung, Rechenweg oder Musterlösung</label>
+        <textarea id="solution-path" rows="3"></textarea>
 
         <p id="question-error" class="form-error" aria-live="polite"></p>
         <div class="form-actions">
@@ -134,9 +212,10 @@
         <h2>Lern- &amp; Quiz-Modus</h2>
         <p>Die Reihenfolge wird bei jedem Start zufällig gemischt.</p>
 
+        <div id="learning-filters" class="portal-grid"></div>
         <div class="quiz-options-grid">
           <div class="quiz-options">
-            <label for="quiz-category-filter">Kategorie</label>
+            <label for="quiz-category-filter">Bisherige Kategorie</label>
             <select id="quiz-category-filter">
               <option value="">Alle Kategorien</option>
             </select>
@@ -145,11 +224,18 @@
             <label for="quiz-mode-filter">Quiz-Modus</label>
             <select id="quiz-mode-filter">
               <option value="all">Alle Fragen</option>
-              <option value="weak">Meine schwachen Fragen öfter üben</option>
+              <option value="weak">Nur bereits falsch beantwortete</option>
+              <option value="new">Nur neue Fragen</option>
               <option value="favorites">★ Nur meine Merkliste</option>
             </select>
           </div>
         </div>
+        <div class="portal-grid">
+          <label><input id="quiz-no-calculation" type="checkbox"> Ohne Rechenaufgaben</label>
+          <label for="quiz-limit">Anzahl <input id="quiz-limit" type="number" min="1" placeholder="Alle passenden"></label>
+        </div>
+        <p id="quiz-match-count" role="status"></p>
+        <button id="quiz-clear" type="button" class="secondary-button">Alles</button>
         <button id="start-quiz" type="button">Quiz starten</button>
       </div>
 
@@ -165,6 +251,7 @@
         <div id="quiz-question-container">
           <p id="quiz-question-text" class="quiz-question"></p>
           <img id="quiz-question-image" alt="Fragebild" style="display:none;" />
+          <div id="quiz-material"></div>
           <div id="quiz-answers"></div>
         </div>
 
@@ -184,11 +271,24 @@
     <section id="exam-section" style="display:none;">
       <div id="exam-start">
         <h2>🎯 Prüfungssimulation</h2>
-        <p>Beantworte Fragen unter Zeitdruck. Kein Zurück, kein Verzögern.</p>
+        <div class="portal-grid">
+          <div><label for="exam-kind">Prüfungsformat</label><select id="exam-kind">
+            <option value="mixed">Gemischter Übungssatz</option>
+            <option value="original">Originalsatz</option>
+          </select></div>
+        </div>
+        <div id="original-options" hidden>
+          <label for="original-set">Prüfungstermin und Satz</label>
+          <select id="original-set"></select>
+          <label for="original-area">Umfang</label>
+          <select id="original-area"></select>
+          <div id="original-variants" class="portal-grid"></div>
+          <p id="original-status" role="status"></p>
+        </div>
 
-        <div class="quiz-options-grid">
+        <div id="mixed-options" class="quiz-options-grid">
           <div class="quiz-options">
-            <label for="exam-category-filter">Kategorie</label>
+            <label for="exam-category-filter">Bisherige Kategorie</label>
             <select id="exam-category-filter">
               <option value="">Alle Kategorien</option>
             </select>
@@ -206,13 +306,13 @@
             <input id="exam-duration" type="number" min="1" max="180" value="60" required />
           </div>
           <div class="quiz-options">
-            <label for="exam-print-answers">Druckoptionen</label>
+            <p>Druckoptionen</p>
             <div style="display:flex;gap:8px;align-items:center;">
               <button id="exam-print" type="button" class="secondary-button">Drucken</button>
-              <label style="font-weight:500;"><input id="exam-print-answers" type="checkbox" /> Antwortschlüssel</label>
             </div>
           </div>
         </div>
+        <p id="mixed-status" role="status"></p>
         <button id="start-exam" type="button">Prüfung starten</button>
       </div>
 
@@ -221,25 +321,39 @@
           <div class="quiz-progress-container">
             <span id="exam-progress">Frage 1 von 1</span>
             <span id="exam-category-badge" class="category-badge"></span>
-            <span id="exam-timer" class="quiz-timer" aria-live="polite" style="margin-left:8px;">00:00</span>
+            <span id="exam-timer" class="quiz-timer" role="timer" style="margin-left:8px;">00:00</span>
           </div>
-          <button id="quit-exam" class="secondary-button" type="button">Prüfung beenden</button>
+          <button id="quit-exam" class="secondary-button" type="button">Abgabe prüfen</button>
         </div>
 
         <div id="exam-question-container">
           <p id="exam-question-text" class="quiz-question"></p>
           <img id="exam-question-image" alt="Fragebild" style="display:none;" />
+          <div id="exam-material"></div>
           <div id="exam-answers"></div>
         </div>
 
         <div id="exam-feedback" class="quiz-feedback" aria-live="polite"></div>
-        <button id="exam-next" type="button" style="display:none;">Nächste Frage</button>
+        <div id="exam-navigation" class="exam-navigation">
+          <button id="exam-prev" class="secondary-button" type="button">Zurück</button>
+          <button id="exam-next" class="secondary-button" type="button">Weiter</button>
+          <label><input id="exam-mark" type="checkbox"> Merken</label>
+          <label id="exam-drop-label" hidden><input id="exam-drop" type="checkbox"> Abwählen</label>
+        </div>
+        <div id="exam-overview" class="exam-overview" aria-label="Aufgabenübersicht"></div>
+        <div id="exam-submit-panel" hidden>
+          <p id="exam-submit-status" role="status"></p>
+          <button id="exam-confirm" type="button">Verbindlich abgeben</button>
+          <button id="exam-continue" class="secondary-button" type="button">Weiter bearbeiten</button>
+        </div>
       </div>
 
       <div id="exam-end" style="display:none;">
         <h2>Prüfung abgeschlossen! 🎉</h2>
         <p id="exam-result" class="quiz-result" aria-live="polite"></p>
         <div id="exam-category-result" class="quiz-category-result"></div>
+        <div id="exam-review"></div>
+        <button id="exam-next-section" type="button" hidden>Nächsten Prüfungsbereich starten</button>
         <button id="restart-exam" type="button">Noch einmal</button>
       </div>
     </section>
@@ -313,6 +427,10 @@
       </div>
     </section>
   </main>
-  <script src="script.js?v=20261207-1" defer></script>
+  <script src="portal-data.js" defer></script>
+  <script src="script.js?v=20261207-2" defer></script>
+  <script src="portal-ui.js" defer></script>
+  <script src="portal-exam.js" defer></script>
+  <script src="portal-import.js" defer></script>
 </body>
 </html>
