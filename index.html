@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Prüfungsvorbereitung</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=20261207-2" />
 </head>
 <body>
   <!-- Vollbild-Login -->
@@ -12,16 +12,15 @@
     <div class="login-card">
       <div class="login-logo">📚</div>
       <h1 id="login-title">Prüfungsvorbereitung</h1>
-      <p class="login-subtitle">Melde dich mit deinem Namen und deiner PIN an.</p>
+      <p class="login-subtitle">Melde dich mit deinem Konto für die Lerngruppe an.</p>
 
       <form id="login-form">
-        <label for="login-name">Name</label>
-        <select id="login-name" required>
-          <option value="">Name auswählen …</option>
-        </select>
+        <label for="login-name">Benutzername</label>
+        <input id="login-name" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required />
 
-        <label for="login-pin">Vierstellige PIN</label>
-        <input id="login-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" autocomplete="current-password" required />
+        <label for="login-password">Persönlicher Zugangscode</label>
+        <input id="login-password" type="password" autocomplete="current-password" maxlength="36" required />
+        <p class="form-help">Dein neuer Zugangscode hat 20 Zeichen. Die alte PIN funktioniert nicht mehr.</p>
 
         <p id="login-error" class="form-error" aria-live="polite"></p>
         <button type="submit" id="login-submit">Anmelden</button>
@@ -48,16 +47,86 @@
       </div>
 
       <nav aria-label="Hauptnavigation">
-        <button id="btn-editor" class="active" type="button">Fragen-Editor</button>
+        <button id="btn-home" class="active" type="button">Start</button>
+        <button id="btn-editor" type="button">Fragen-Editor</button>
         <button id="btn-quiz" type="button">Lern- &amp; Quiz-Modus</button>
         <button id="btn-exam" type="button">🎯 Prüfungssimulation</button>
-        <button id="btn-logins" type="button">Anmeldeverlauf</button>
+        <button id="btn-practice" type="button">Praxis</button>
+        <button id="btn-import" type="button" hidden>Import</button>
+        <button id="btn-logins" type="button" hidden>Admin</button>
         <button id="btn-stats" type="button">Meine Statistik</button>
       </nav>
     </div>
   </header>
 
   <main>
+    <p id="app-status" class="form-error" role="status"></p>
+    <section id="home-section">
+      <h2>Deine Prüfungsvorbereitung</h2>
+      <div class="portal-grid">
+        <button type="button" data-portal-open="quiz">Thema üben</button>
+        <button type="button" data-portal-open="errors">Fehler wiederholen</button>
+        <button type="button" data-portal-open="exam">Prüfung simulieren</button>
+        <button type="button" data-portal-open="practice">Praxis/Fachgespräch</button>
+      </div>
+      <h3>Hier passieren dir die meisten Fehler</h3>
+      <ul id="home-errors"></ul>
+      <details class="filter-group">
+        <summary>Prüfungsübersicht für die IHK Pfalz</summary>
+        <p>AP1 zählt 40 % und AP2 60 % des Gesamtergebnisses.</p>
+        <ul>
+          <li>Systementwurf · 105 Minuten · 20 % innerhalb der AP2</li>
+          <li>Funktions- und Systemanalyse · 105 Minuten · 20 % innerhalb der AP2</li>
+          <li>Wirtschafts- und Sozialkunde · 60 Minuten · 10 % innerhalb der AP2</li>
+          <li>Arbeitsauftrag · Praxis · 50 % innerhalb der AP2</li>
+        </ul>
+        <p>Für Originalsimulationen gelten die PAL-Unterlagen zum ausgewählten Termin.</p>
+      </details>
+    </section>
+    <section id="practice-section" style="display:none">
+      <h2>Praxis und Fachgespräch</h2>
+      <div class="portal-grid">
+        <article class="question-card">
+          <h3>AP1 · Komplexe Arbeitsaufgabe</h3>
+          <p>Schriftliche Aufgaben, praktische Durchführung und situative Gesprächsphasen gehören zu derselben Arbeitsaufgabe. Übe, wie du Entscheidungen während der Arbeit begründest.</p>
+          <button type="button" data-practice="ap1">AP1-Aufgaben üben</button>
+        </article>
+        <article class="question-card">
+          <h3>AP2 · Arbeitsauftrag</h3>
+          <label for="practice-variant">Prüfungsvariante</label>
+          <select id="practice-variant">
+            <option value="pal">Praktische PAL-Aufgabe</option>
+            <option value="company">Betrieblicher Auftrag</option>
+          </select>
+          <p id="practice-summary"></p>
+          <button type="button" data-practice="work">Arbeitsauftrag üben</button>
+        </article>
+      </div>
+      <h3>Übungsleitfaden</h3>
+      <div id="practice-phases"></div>
+    </section>
+    <section id="import-section" style="display:none" hidden>
+      <h2>Prüfungsunterlagen importieren</h2>
+      <p>Wähle die aufbereiteten JSON-Daten und bei Bedarf die zugehörigen Bilddateien. Prüfe danach Aufgaben, Anlagen und Lösungsstatus.</p>
+      <label for="import-file">Strukturierter Prüfungssatz (.json)</label>
+      <input id="import-file" type="file" accept=".json,application/json">
+      <label for="import-images">Anlagen als PNG, JPEG oder WebP</label>
+      <input id="import-images" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+      <div class="form-actions">
+        <button id="import-preview" type="button">Vorschau prüfen</button>
+        <button id="import-save" type="button" disabled>In Supabase speichern</button>
+      </div>
+      <p id="import-status" role="status"></p>
+      <div id="import-results"></div>
+    </section>
+    <dialog id="image-dialog" aria-label="Anlage vergrößern">
+      <form method="dialog"><button class="secondary-button" type="submit">Schließen</button></form>
+      <div class="image-controls">
+        <button id="image-smaller" type="button" class="secondary-button">−</button>
+        <button id="image-larger" type="button" class="secondary-button">+</button>
+      </div>
+      <div class="image-scroll"><img id="image-full" alt="Vergrößerte Anlage"></div>
+    </dialog>
     <!-- Editor -->
     <section id="editor-section">
       <div class="section-heading">
@@ -75,47 +144,49 @@
         <input type="text" id="question-category" placeholder="z. B. PLC, Elektrotechnik oder PROFINET" />
         <div id="category-suggestions" class="category-suggestions"></div>
 
+        <div class="portal-grid">
+          <div><label for="question-area">Prüfungsbereich</label><select id="question-area" required></select></div>
+          <div><label for="question-topic">Thema</label><select id="question-topic" required></select></div>
+          <div id="question-practice-field" hidden><label for="question-practice">Praxisvariante</label>
+          <select id="question-practice"><option value="pal">Praktische PAL-Aufgabe</option><option value="company">Betrieblicher Auftrag</option></select></div>
+        </div>
         <label for="question-image">Bild <span class="optional">(optional)</span></label>
         <input type="file" id="question-image" accept="image/*" />
         <div id="image-preview" class="image-preview"></div>
 
-        <div class="answers-heading">
-          <div>
+        <label for="question-type">Fragetyp</label>
+        <select id="question-type">
+          <option value="multiple_choice">Multiple Choice</option>
+          <option value="calculation">Rechenaufgabe</option>
+          <option value="open">Offene Aufgabe</option>
+        </select>
+
+        <fieldset id="choice-fields">
+          <div class="answers-heading">
             <h3>Antwortmöglichkeiten</h3>
             <p>Markiere genau eine richtige Antwort.</p>
           </div>
-        </div>
+          <div id="answers-container"></div>
+          <button type="button" id="add-answer" class="outline-button">+ Antwort hinzufügen</button>
+        </fieldset>
 
-        <div id="answers-container">
-          <div class="answer-row">
-            <input type="text" class="answer-input" placeholder="Antwort 1" required />
-            <label class="correct-choice"><input type="radio" name="correct-answer" value="0" checked /> Richtig</label>
-            <button type="button" class="remove-answer" disabled aria-label="Antwort entfernen">&times;</button>
-          </div>
-          <div class="answer-row">
-            <input type="text" class="answer-input" placeholder="Antwort 2" required />
-            <label class="correct-choice"><input type="radio" name="correct-answer" value="1" /> Richtig</label>
-            <button type="button" class="remove-answer" aria-label="Antwort entfernen">&times;</button>
-          </div>
-          <div class="answer-row">
-            <input type="text" class="answer-input" placeholder="Antwort 3" required />
-            <label class="correct-choice"><input type="radio" name="correct-answer" value="2" /> Richtig</label>
-            <button type="button" class="remove-answer" aria-label="Antwort entfernen">&times;</button>
-          </div>
-          <div class="answer-row">
-            <input type="text" class="answer-input" placeholder="Antwort 4" required />
-            <label class="correct-choice"><input type="radio" name="correct-answer" value="3" /> Richtig</label>
-            <button type="button" class="remove-answer" aria-label="Antwort entfernen">&times;</button>
-          </div>
-          <div class="answer-row">
-            <input type="text" class="answer-input" placeholder="Antwort 5" required />
-            <label class="correct-choice"><input type="radio" name="correct-answer" value="4" /> Richtig</label>
-            <button type="button" class="remove-answer" aria-label="Antwort entfernen">&times;</button>
-          </div>
-        </div>
+        <fieldset id="calculation-fields" hidden disabled>
+          <label for="correct-value">Richtiges Ergebnis</label>
+          <input id="correct-value" type="text" inputmode="decimal" placeholder="z. B. 12,5" required />
 
-        <button type="button" id="add-answer" class="outline-button">+ Antwort hinzufügen</button>
+          <label for="answer-unit">Einheit <span class="optional">(optional)</span></label>
+          <input id="answer-unit" type="text" placeholder="z. B. Ω" />
 
+          <label for="answer-tolerance">Zulässige absolute Abweichung</label>
+          <input id="answer-tolerance" type="text" inputmode="decimal" value="0" required />
+
+        </fieldset>
+        <div id="open-points" hidden><label for="question-points">Maximale Teilpunkte</label>
+        <input id="question-points" type="number" min="0.5" step="0.5" value="1"></div>
+        <label for="solution-path">Begründung, Rechenweg oder Musterlösung</label>
+        <textarea id="solution-path" rows="3"></textarea>
+
+        <p id="question-error" class="form-error" aria-live="polite"></p>
         <div class="form-actions">
           <button type="submit">Frage speichern</button>
           <button type="button" id="clear-form" class="secondary-button">Formular leeren</button>
@@ -142,9 +213,10 @@
         <h2>Lern- &amp; Quiz-Modus</h2>
         <p>Die Reihenfolge wird bei jedem Start zufällig gemischt.</p>
 
+        <div id="learning-filters" class="portal-grid"></div>
         <div class="quiz-options-grid">
           <div class="quiz-options">
-            <label for="quiz-category-filter">Kategorie</label>
+            <label for="quiz-category-filter">Bisherige Kategorie</label>
             <select id="quiz-category-filter">
               <option value="">Alle Kategorien</option>
             </select>
@@ -153,11 +225,18 @@
             <label for="quiz-mode-filter">Quiz-Modus</label>
             <select id="quiz-mode-filter">
               <option value="all">Alle Fragen</option>
-              <option value="weak">Meine schwachen Fragen öfter üben</option>
+              <option value="weak">Nur bereits falsch beantwortete</option>
+              <option value="new">Nur neue Fragen</option>
               <option value="favorites">★ Nur meine Merkliste</option>
             </select>
           </div>
         </div>
+        <div class="portal-grid">
+          <label><input id="quiz-no-calculation" type="checkbox"> Ohne Rechenaufgaben</label>
+          <label for="quiz-limit">Anzahl <input id="quiz-limit" type="number" min="1" placeholder="Alle passenden"></label>
+        </div>
+        <p id="quiz-match-count" role="status"></p>
+        <button id="quiz-clear" type="button" class="secondary-button">Alles</button>
         <button id="start-quiz" type="button">Quiz starten</button>
       </div>
 
@@ -172,7 +251,8 @@
 
         <div id="quiz-question-container">
           <p id="quiz-question-text" class="quiz-question"></p>
-          <img id="quiz-question-image" src="" alt="Fragebild" style="display:none;" />
+          <img id="quiz-question-image" alt="Fragebild" style="display:none;" />
+          <div id="quiz-material"></div>
           <div id="quiz-answers"></div>
         </div>
 
@@ -192,11 +272,25 @@
     <section id="exam-section" style="display:none;">
       <div id="exam-start">
         <h2>🎯 Prüfungssimulation</h2>
-        <p>Beantworte Fragen unter Zeitdruck. Kein Zurück, kein Verzögern.</p>
+        <div class="portal-grid">
+          <div><label for="exam-kind">Prüfungsformat</label><select id="exam-kind">
+            <option value="mixed">Gemischter Übungssatz</option>
+            <option value="original">Originalsatz</option>
+          </select></div>
+        </div>
+        <div id="original-options" hidden>
+          <label for="original-set">Prüfungstermin und Satz</label>
+          <select id="original-set"></select>
+          <label for="original-area">Umfang</label>
+          <select id="original-area"></select>
+          <div id="original-variants" class="portal-grid"></div>
+          <p id="original-status" role="status"></p>
+          <ul id="original-coverage" aria-label="Stand der Prüfungsbereiche"></ul>
+        </div>
 
-        <div class="quiz-options-grid">
+        <div id="mixed-options" class="quiz-options-grid">
           <div class="quiz-options">
-            <label for="exam-category-filter">Kategorie</label>
+            <label for="exam-category-filter">Bisherige Kategorie</label>
             <select id="exam-category-filter">
               <option value="">Alle Kategorien</option>
             </select>
@@ -211,16 +305,16 @@
           </div>
           <div class="quiz-options">
             <label for="exam-duration">Zeitlimit (Minuten)</label>
-            <input id="exam-duration" type="number" min="1" max="180" value="60" />
+            <input id="exam-duration" type="number" min="1" max="180" value="60" required />
           </div>
           <div class="quiz-options">
-            <label for="exam-print-answers">Druckoptionen</label>
+            <p>Druckoptionen</p>
             <div style="display:flex;gap:8px;align-items:center;">
               <button id="exam-print" type="button" class="secondary-button">Drucken</button>
-              <label style="font-weight:500;"><input id="exam-print-answers" type="checkbox" /> Antwortschlüssel</label>
             </div>
           </div>
         </div>
+        <p id="mixed-status" role="status"></p>
         <button id="start-exam" type="button">Prüfung starten</button>
       </div>
 
@@ -229,37 +323,55 @@
           <div class="quiz-progress-container">
             <span id="exam-progress">Frage 1 von 1</span>
             <span id="exam-category-badge" class="category-badge"></span>
-            <span id="exam-timer" class="quiz-timer" aria-live="polite" style="margin-left:8px;">00:00</span>
+            <span id="exam-timer" class="quiz-timer" role="timer" style="margin-left:8px;">00:00</span>
           </div>
-          <button id="quit-exam" class="secondary-button" type="button">Prüfung beenden</button>
+          <button id="quit-exam" class="secondary-button" type="button">Abgabe prüfen</button>
         </div>
 
         <div id="exam-question-container">
           <p id="exam-question-text" class="quiz-question"></p>
-          <img id="exam-question-image" src="" alt="Fragebild" style="display:none;" />
+          <img id="exam-question-image" alt="Fragebild" style="display:none;" />
+          <div id="exam-material"></div>
           <div id="exam-answers"></div>
         </div>
 
         <div id="exam-feedback" class="quiz-feedback" aria-live="polite"></div>
-        <button id="exam-next" type="button" style="display:none;">Nächste Frage</button>
+        <div id="exam-navigation" class="exam-navigation">
+          <button id="exam-prev" class="secondary-button" type="button">Zurück</button>
+          <button id="exam-next" class="secondary-button" type="button">Weiter</button>
+          <label><input id="exam-mark" type="checkbox"> Merken</label>
+          <label id="exam-drop-label" hidden><input id="exam-drop" type="checkbox"> Abwählen</label>
+        </div>
+        <div id="exam-overview" class="exam-overview" aria-label="Aufgabenübersicht"></div>
+        <div id="exam-submit-panel" hidden>
+          <p id="exam-submit-status" role="status"></p>
+          <button id="exam-confirm" type="button">Verbindlich abgeben</button>
+          <button id="exam-continue" class="secondary-button" type="button">Weiter bearbeiten</button>
+        </div>
       </div>
 
       <div id="exam-end" style="display:none;">
         <h2>Prüfung abgeschlossen! 🎉</h2>
-        <p id="exam-result" class="quiz-result"></p>
+        <p id="exam-result" class="quiz-result" aria-live="polite"></p>
         <div id="exam-category-result" class="quiz-category-result"></div>
+        <div id="exam-review"></div>
+        <button id="exam-next-section" type="button" hidden>Nächsten Prüfungsbereich starten</button>
         <button id="restart-exam" type="button">Noch einmal</button>
       </div>
     </section>
 
     <!-- Anmeldeverlauf -->
-    <section id="login-history-section" style="display:none;">
+    <section id="login-history-section" style="display:none;" hidden>
       <div class="section-heading">
         <div>
-          <h2>🔒 Anmeldeverlauf</h2>
-          <p>Zeigt lokale &amp; synchronisierte Login-Ereignisse.</p>
+          <h2>Admin · Lerngruppe</h2>
+          <p>Konten, Rollen und Lernfortschritt</p>
         </div>
       </div>
+
+      <p id="admin-overview-status" role="status"></p>
+      <div id="admin-overview-list" class="stats-overview"></div>
+      <h3>Anmeldeverlauf</h3>
 
       <div class="filter-controls" style="gap:10px;align-items:center;">
         <label for="login-history-profile">Profil</label>
@@ -268,7 +380,7 @@
         <input id="login-history-from" type="date" />
         <label for="login-history-to">Bis</label>
         <input id="login-history-to" type="date" />
-        <button id="login-history-sync" class="secondary-button" type="button">Synchronisieren</button>
+        <button id="login-history-sync" class="secondary-button" type="button">Aktualisieren</button>
         <button id="login-history-export" class="outline-button" type="button">Export CSV</button>
       </div>
 
@@ -321,100 +433,11 @@
       </div>
     </section>
   </main>
-
-  
-
-
-<script>
-// Enhanced inline fallback: tabs, theme, simple login + local login history (full profiles + admin-only login history)
-(function(){
-  const FALLBACK_PROFILES = [
-    { id: 1, display_name: 'Lasse', pin_code: '4827' },
-    { id: 2, display_name: 'Marie', pin_code: '6159' },
-    { id: 3, display_name: 'Rico', pin_code: '7342' },
-    { id: 4, display_name: 'Janosch', pin_code: '9581' },
-    { id: 5, display_name: 'Elias', pin_code: '3468' },
-    { id: 6, display_name: 'Etienne', pin_code: '8274' },
-    { id: 7, display_name: 'Reinhard', pin_code: '5693' },
-    { id: 8, display_name: 'Nist', pin_code: '2146' }
-  ];
-  const ADMIN_PROFILE_ID = 1; // only this profile sees the full login history
-  const $ = s => document.querySelector(s);
-  function setTheme(t){ document.documentElement.setAttribute('data-theme', t); const icon = document.querySelector('.theme-icon'); if(icon) icon.textContent = t==='dark'?'☀️':'🌙'; localStorage.setItem('examAppTheme', t); }
-  const theme = localStorage.getItem('examAppTheme') || 'light'; setTheme(theme);
-
-  function showSection(name){
-    const map={editor:'#editor-section',quiz:'#quiz-section',exam:'#exam-section',logins:'#login-history-section',stats:'#stats-section'};
-    Object.entries(map).forEach(([k,sel])=>{ const el=document.querySelector(sel); if(!el) return; el.style.display = (k===name)?'block':'none'; const btn=document.getElementById('btn-'+(k==='logins'?'logins':k)); if(btn) btn.classList.toggle('active', k===name); });
-  }
-
-  ['editor','quiz','exam','logins','stats'].forEach(k=>{ const id='btn-'+(k==='logins'?'logins':k); const btn=document.getElementById(id); if(btn) btn.addEventListener('click', ()=> showSection(k)); });
-  document.getElementById('theme-toggle')?.addEventListener('click', ()=> setTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark'));
-
-  // Simple login fallback
-  const loginOverlay = $('#login-overlay');
-  const loginForm = $('#login-form');
-  const loginName = $('#login-name');
-  const loginPin = $('#login-pin');
-  const currentUserLabel = $('#current-user-label');
-
-  function fillLoginNames(){ loginName.innerHTML = '<option value="">Name auswählen …</option>' + FALLBACK_PROFILES.map(p=>`<option value="${p.id}">${p.display_name}</option>`).join(''); }
-  function hideLogin(){ if(loginOverlay) loginOverlay.style.display='none'; }
-  function showLogin(){ if(loginOverlay) loginOverlay.style.display='block'; }
-
-  function loadLocalLoginEvents(){ try{ return JSON.parse(localStorage.getItem('loginEvents')||'[]'); }catch(e){return[]} }
-  function saveLocalLoginEvents(events){ try{ localStorage.setItem('loginEvents', JSON.stringify(events)); }catch(e){} }
-  function addLocalLoginEvent(ev){ const events=loadLocalLoginEvents(); const entry=Object.assign({ timestamp:new Date().toISOString(), action:'login', synced:false }, ev); events.unshift(entry); saveLocalLoginEvents(events); return entry; }
-  function renderLoginHistory(){ const container = $('#login-history-list'); if(!container) return; const events = loadLocalLoginEvents(); if(!events.length){ container.innerHTML='<div class="empty-stats">Keine Anmeldeereignisse gefunden.</div>'; return;} container.innerHTML = events.map(ev=>`<div class="question-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><div><strong>${ev.display_name||ev.profile_id}</strong><div style="color:var(--text-secondary)">${ev.action} • ${new Date(ev.timestamp).toLocaleString()}</div></div><div style="text-align:right">${ev.synced?'<span style="color:var(--success)">✓ synchronisiert</span>':'<span style="color:var(--warning)">⧗ lokal</span>'}</div></div></div>`).join(''); }
-
-  function populateLoginProfileFilter(){ const sel = $('#login-history-profile'); if(!sel) return; sel.innerHTML = '<option value="">Alle</option>' + FALLBACK_PROFILES.map(p=>`<option value="${p.id}">${p.display_name}</option>`).join(''); }
-
-  loginForm?.addEventListener('submit', function(e){ e.preventDefault(); const id = loginName.value; const pin = loginPin.value.trim(); if(!id || !pin){ alert('Wähle Namen und PIN'); return; } const profile = FALLBACK_PROFILES.find(p=>String(p.id)===String(id)); if(!profile || profile.pin_code!==pin){ alert('Name oder PIN ist nicht korrekt.'); loginPin.value=''; return; } currentUserLabel.textContent = `Angemeldet: ${profile.display_name}`; localStorage.setItem('examAppProfileId', String(profile.id)); addLocalLoginEvent({ profile_id: profile.id, display_name: profile.display_name }); renderLoginHistory(); hideLogin();
-    // show/hide login-history access
-    const loginsBtn = document.getElementById('btn-logins');
-    const loginHistorySection = document.getElementById('login-history-section');
-    if(Number(profile.id) === ADMIN_PROFILE_ID){ if(loginsBtn) loginsBtn.style.display='inline-block'; if(loginHistorySection) loginHistorySection.style.display='block'; } else { if(loginsBtn) loginsBtn.style.display='none'; if(loginHistorySection) loginHistorySection.style.display='none'; }
-  });
-
-  document.addEventListener('DOMContentLoaded', ()=>{ fillLoginNames(); populateLoginProfileFilter(); renderLoginHistory(); // hide login history by default for non-admin
-    const savedProfileId = localStorage.getItem('examAppProfileId');
-    if(savedProfileId && Number(savedProfileId)===ADMIN_PROFILE_ID){ (function(el){ if(el) el.style.display = 'inline-block'; })(document.getElementById('btn-logins')); } else { (function(el){ if(el) el.style.display = 'none'; })(document.getElementById('btn-logins')); (function(el){ if(el) el.style.display = 'none'; })(document.getElementById('login-history-section')); }
-    showSection('editor');
-  });
-})();
-</script>
-
-
-
-<script>
-// Temporary debug loader: fetch questions from Supabase and render minimal list for debugging
-document.addEventListener('DOMContentLoaded', async () => {
-  try {
-    const url = 'https://hhegggvsrcwyzbpyblxt.supabase.co/rest/v1/questions?select=id,text,category,image,answers,correct_index&order=created_at.desc&limit=100';
-    const res = await fetch(url, { headers: { apikey: 'sb_publishable_sv3o_ptV675_kwnGUYyVsg_u6JjFDxp', Authorization: 'Bearer sb_publishable_sv3o_ptV675_kwnGUYyVsg_u6JjFDxp' } });
-    if (!res.ok) throw new Error('HTTP '+res.status);
-    const rows = await res.json();
-    const container = document.getElementById('questions-list');
-    if (!container) return;
-    if (!rows || !rows.length) {
-      container.innerHTML = '<div class="empty-stats">Keine Fragen gefunden (DB leer).</div>';
-      return;
-    }
-    const html = ['<div class="debug-questions"><h4>Debug: Gefundene Fragen ('+rows.length+')</h4><ul>'];
-    rows.forEach(q => {
-      const img = q.image ? `<div><a href="${q.image}" target="_blank">Bild</a></div>` : '';
-      html.push(`<li><strong>ID ${q.id}</strong> — ${(q.category||'')}<div>${q.text.replace(/
-/g,'<br/>')}</div>${img}</li>`);
-    });
-    html.push('</ul></div>');
-    container.innerHTML = html.join('');
-  } catch (err) {
-    console.error('Debug loader failed', err);
-    const container = document.getElementById('questions-list');
-    if (container) container.innerHTML = '<div class="form-error">Debug: Fragen konnten nicht geladen werden: '+String(err)+'</div>';
-  }
-});
-</script>
-<script src="script.js?v=20260831084907"></script>
+  <script src="portal-data.js?v=20261207-5" defer></script>
+  <script src="portal-login.js?v=20261208-1" defer></script>
+  <script src="script.js?v=20261208-1" defer></script>
+  <script src="portal-ui.js?v=20261207-4" defer></script>
+  <script src="portal-exam.js?v=20261207-5" defer></script>
+  <script src="portal-import.js?v=20261207-4" defer></script>
 </body>
 </html>
