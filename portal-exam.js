@@ -237,7 +237,7 @@ function showExamQuestion() {
       radio.disabled = dropped;
       radio.checked = current.answers[id] === index;
       radio.onchange = () => setExamAnswer(id, index);
-      label.append(radio, ' ' + (examAttempt.kind === 'original' ? optionKey(metadata.optionKeys, index) + '. ' : '') + answer);
+      label.append(radio, ' ' + choiceDisplay(question, index));
       examAnswers.append(label);
     });
   } else {

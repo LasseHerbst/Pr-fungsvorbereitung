@@ -680,11 +680,11 @@ function renderInteractiveAnswer(question, container, onAnswer) {
     container.appendChild(wrapper);
     return;
   }
-  shuffle(question.answers.map((answer, index) => ({ answer, index })).filter(item => item.answer)).forEach(item => {
+  question.answers.map((answer, index) => ({ answer, index })).filter(item => item.answer).forEach(item => {
     const button = document.createElement('button');
     button.className = 'quiz-answer-btn';
     button.type = 'button';
-    button.textContent = item.answer;
+    button.textContent = choiceDisplay(question, item.index);
     button.dataset.answerIndex = item.index;
     button.addEventListener('click', () => onAnswer({ type: 'choice', index: item.index, button }));
     container.appendChild(button);

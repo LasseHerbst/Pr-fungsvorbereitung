@@ -24,6 +24,18 @@ const reviewLabels = {
 const isVerified = review => review === 'official' || review === 'checked';
 const attachmentPaths = metadata => uniqueValues([...(metadata.groupImages || []), ...(metadata.images || [])]);
 const optionKey = (keys, index) => keys?.[index] ?? String.fromCharCode(65 + index);
+/** The chosen index is always the data index and is never renumbered for display. */
+function choiceDisplay(question, index) {
+  const answer = question.answers[index] || '';
+  const metadata = question.metadata || {};
+  const key = metadata.optionKeys?.[index];
+  if (!metadata.setKey || !key) return answer;
+  const hasQuestionImage = Array.isArray(metadata.images) && metadata.images.length > 0;
+  if (hasQuestionImage && (metadata.choiceDisplay === 'image_labels'
+      || /^(?:Antwort|Auswahl|Option)\s+(?:[1-9]|[A-E])$/i.test(answer.trim()) && answer.trim().at(-1).toUpperCase() === key)) return key;
+  return answer.trim() === key ? answer : key + '. ' + answer;
+}
+
 const allowedInPractice = question => question.metadata.review !== 'pending'
   && (!question.metadata.setKey || isVerified(question.metadata.review));
 const uniqueValues = items => [...new Set(items)];
