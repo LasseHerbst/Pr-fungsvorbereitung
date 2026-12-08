@@ -72,11 +72,13 @@ function clearLearningFilters() {
   quizModeFilter.value = 'all';
   quizCategoryFilter.value = '';
   $('#quiz-limit').value = '';
-  $('#quiz-no-calculation').checked = false;
+  if (typeof applyCoachPreference === 'function') applyCoachPreference();
+  else $('#quiz-no-calculation').checked = false;
   practiceVariant = '';
 }
 
 function renderHome() {
+  if (typeof renderLernCoach === 'function') renderLernCoach();
   const failures = new Map();
   for (const question of questions.filter(allowedInPractice)) {
     const { wrong } = getPerformance(question);
@@ -200,6 +202,7 @@ async function portalSignIn() {
     if (error.status !== 404) $('#app-status').textContent = 'Originalsätze konnten nicht geladen werden.';
     originalSets = [];
   }
+  if (typeof applyCoachPreference === 'function') applyCoachPreference();
   refreshLearningFilters();
 }
 
@@ -217,6 +220,8 @@ function clearPortalSession() {
   $('#import-results').replaceChildren();
   $('#import-status').textContent = '';
   $('#quiz-material').replaceChildren();
+  quizFeedback.replaceChildren();
+  quizFeedback.className = 'quiz-feedback';
   $('#exam-material').replaceChildren();
   $('#exam-review').replaceChildren();
   $('#btn-import').hidden = $('#import-section').hidden = true;
@@ -227,7 +232,13 @@ function clearPortalSession() {
 }
 
 $('#learning-filters').onchange = updateQuizCount;
-for (const id of ['quiz-category-filter', 'quiz-mode-filter', 'quiz-no-calculation']) $( '#' + id).onchange = updateQuizCount;
+for (const id of ['quiz-category-filter', 'quiz-mode-filter']) $( '#' + id).onchange = updateQuizCount;
+$('#quiz-no-calculation').onchange = event => {
+  if (typeof saveCoachPreference === 'function' && !saveCoachPreference(event.target.checked)) {
+    $('#app-status').textContent = 'Der Filter ist für diese Runde aktiv, konnte aber nicht gespeichert werden.';
+  }
+  updateQuizCount();
+};
 $('#quiz-clear').onclick = () => { clearLearningFilters(); updateQuizCount(); };
 $('#btn-home').onclick = () => showSection('home');
 $('#btn-practice').onclick = () => showSection('practice');

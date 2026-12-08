@@ -350,6 +350,7 @@ function gradeStage(reason = '') {
   closeExamDialogs();
   current.dropped.push(...automaticDrops(current));
   current.submitted = true;
+  current.submittedAt = Date.now();
   current.reason = reason;
   persistExam();
   for (const id of current.ids) {
@@ -413,6 +414,8 @@ function renderExamResult() {
   const review = $('#exam-review');
   review.replaceChildren();
   const complete = examAttempt.stages.every(item => item.submitted);
+  $('#exam-result-title').textContent = complete ? 'Prüfung abgeschlossen' : 'Prüfungsbereich abgegeben';
+  renderExamRadar();
   document.body.classList.toggle('exam-in-progress', !complete);
   $('#exam-next-section').hidden = complete;
   $('#restart-exam').hidden = !complete;
@@ -459,6 +462,7 @@ function appendStageReview(review, current) {
         current.self[id] = score;
         persistExam();
         renderExamTotals();
+        renderExamRadar();
       }, current.self[id]);
       details.append(article);
     }

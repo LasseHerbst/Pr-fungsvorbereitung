@@ -64,7 +64,12 @@ function getQuestionGroup(question) {
 }
 
 function sampleQuestionGroups(eligible, matched, count, excludeCalculations) {
-  const byGroup = Map.groupBy(eligible, getQuestionGroup);
+  const byGroup = new Map();
+  for (const question of eligible) {
+    const key = getQuestionGroup(question);
+    if (!byGroup.has(key)) byGroup.set(key, []);
+    byGroup.get(key).push(question);
+  }
   const groups = shuffle(uniqueValues(matched.map(getQuestionGroup))).map(key => byGroup.get(key))
     .filter(group => !excludeCalculations || group.every(question => question.questionType !== 'calculation'));
   return groups.flatMap(group => [...group].sort((a, b) => (a.metadata.order ?? 0) - (b.metadata.order ?? 0)))

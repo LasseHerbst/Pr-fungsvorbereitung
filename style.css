@@ -50,7 +50,6 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.55;
-  transition: background .2s ease, color .2s ease;
 }
 
 button, input, textarea, select { font: inherit; }
@@ -481,3 +480,23 @@ dialog#image-dialog { background: var(--card); color: var(--text); }
 @media print {
   header { box-shadow: none; }
 }
+
+/* Prüfungsradar: Daten zuerst, klare Beschriftungen auch ohne Farbe. */
+#exam-radar { margin-block: 20px; padding: clamp(14px, 3vw, 25px); border: 1px solid var(--border); border-radius: 17px; background: var(--surface); }
+.radar-title { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 5px 16px; }
+.radar-title h3 { font-size: clamp(1.25rem, 3vw, 1.65rem); margin-bottom: .65rem; }
+.radar-private { color: var(--text-secondary); font-size: .88rem; font-weight: 650; }
+.radar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 10px; }
+.radar-panel { min-width: 0; border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--card); }
+.radar-panel h4 { font-size: 1rem; margin-bottom: .5em; }
+.radar-losses, .radar-timings { margin: 0; padding: 0; list-style: none; }
+.radar-losses li, .radar-timings li { display: grid; gap: 1px; border-block-end: 1px solid var(--border); padding-block: 7px; overflow-wrap: anywhere; }
+.radar-losses li:last-child, .radar-timings li:last-child { border-block-end: 0; }
+.radar-losses small, .radar-note { color: var(--text-secondary); font-size: .88rem; }
+.radar-note { margin: .55em 0 0; }
+.radar-note:empty { display: none; }
+.radar-actions { margin-block-start: 14px; }
+.radar-primary { color: var(--accent-ink); background: var(--primary); padding: 10px 15px; border: 1px solid var(--primary); font-weight: 720; border-radius: 11px; }
+.radar-primary:hover { background: var(--primary-hover); }
+.radar-share { margin-top: 12px; }
+.radar-share summary { min-height: 44px; padding-block: 10px; }

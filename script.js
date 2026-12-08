@@ -446,6 +446,7 @@ function showSection(section) {
   if (section !== 'exam' && currentProfile && examAttempt && !examAttempt.stages.every(current => current.submitted)) return;
   const sections = {
     home: $('#home-section'),
+    help: $('#help-section'),
     practice: $('#practice-section'),
     import: $('#import-section'),
     editor: editorSection,
@@ -456,6 +457,7 @@ function showSection(section) {
   };
   const buttons = {
     home: $('#btn-home'),
+    help: $('#btn-help'),
     practice: $('#btn-practice'),
     import: $('#btn-import'),
     editor: btnEditor,
@@ -466,7 +468,11 @@ function showSection(section) {
   };
   Object.entries(sections).forEach(([name, element]) => {
     if (element) element.style.display = name === section ? 'block' : 'none';
-    if (buttons[name]) buttons[name].classList.toggle('active', name === section);
+    if (buttons[name]) {
+      buttons[name].classList.toggle('active', name === section);
+      if (name === section) buttons[name].setAttribute('aria-current', 'page');
+      else buttons[name].removeAttribute('aria-current');
+    }
   });
   if (section === 'stats') renderStatistics();
   if (section === 'home') renderHome();
@@ -599,6 +605,7 @@ function selectedQuestions(category, mode) {
 }
 
 function showQuizStart() {
+  if (typeof activeCoachOptions !== 'undefined') activeCoachOptions = null;
   quizStart.style.display = 'block';
   quizActive.style.display = 'none';
   quizEnd.style.display = 'none';
@@ -612,11 +619,17 @@ function showQuizActive() {
 
 function startQuiz() {
   if (!$('#quiz-limit').reportValidity()) return;
-  quizQueue = learningQueue(Number($('#quiz-limit').value) || Infinity);
-  if (!quizQueue.length) {
+  const queue = learningQueue(Number($('#quiz-limit').value) || Infinity);
+  if (!queue.length) {
     alert(quizModeFilter.value === 'favorites' ? 'Deine Merkliste enthält für diese Auswahl noch keine Fragen.' : 'Für diese Auswahl gibt es keine Fragen.');
     return;
   }
+  if (typeof activeCoachOptions !== 'undefined') activeCoachOptions = null;
+  beginQuizRound(queue);
+}
+
+function beginQuizRound(queue) {
+  quizQueue = queue;
   quizResults = [];
   currentQuestionIndex = 0;
   score = 0;
@@ -724,6 +737,7 @@ function answerQuizQuestion(question, result) {
     appendSelfAssessment(quizFeedback, question, null);
   } else {
     quizResults.push({ category: examAreas[question.metadata.area]?.label || question.category || 'Nicht zugeordnet', correct });
+    if (typeof coachRecordAnswer === 'function') coachRecordAnswer(question, correct, quizFeedback);
     trackAnswer(question, correct);
   }
   nextQuestionBtn.style.display = 'inline-block';
@@ -1174,7 +1188,13 @@ questionForm.addEventListener('submit', async event => {
 
 filterCategory.addEventListener('change', renderQuestionsList);
 startQuizBtn.addEventListener('click', startQuiz);
-restartQuizBtn.addEventListener('click', startQuiz);
+restartQuizBtn.addEventListener('click', () => {
+  if (typeof activeCoachOptions === 'undefined' || !activeCoachOptions) return startQuiz();
+  if (!startCoachRound(activeCoachOptions)) {
+    showQuizStart();
+    showSection('home');
+  }
+});
 quitQuizBtn.addEventListener('click', showQuizStart);
 nextQuestionBtn.addEventListener('click', nextQuestion);
 statsFilterCategory.addEventListener('change', renderDetailedStats);
