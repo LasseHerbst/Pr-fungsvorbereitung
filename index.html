@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Prüfungsvorbereitung</title>
-  <link rel="stylesheet" href="style.css?v=20261207-2" />
+  <link rel="stylesheet" href="style.css?v=20261208-5" />
 </head>
 <body>
   <!-- Vollbild-Login -->
@@ -31,9 +31,12 @@
   <header>
     <div class="header-content">
       <div class="header-top">
-        <div>
-          <h1>📚 Prüfungsvorbereitung</h1>
-          <p class="header-subtitle">Gemeinsam lernen. Besser vorbereitet sein.</p>
+        <div class="portal-brand">
+          <span class="portal-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19V5m0 14h18M6 13h3l2-5 3 8 2-4h5"/></svg></span>
+          <div>
+            <h1>Prüfungsvorbereitung</h1>
+            <p class="header-subtitle">Elektroniker für Automatisierungstechnik</p>
+          </div>
         </div>
         <div class="header-actions">
           <div class="user-menu">
@@ -49,12 +52,12 @@
       <nav aria-label="Hauptnavigation">
         <button id="btn-home" class="active" type="button">Start</button>
         <button id="btn-editor" type="button">Fragen-Editor</button>
-        <button id="btn-quiz" type="button">Lern- &amp; Quiz-Modus</button>
-        <button id="btn-exam" type="button">🎯 Prüfungssimulation</button>
+        <button id="btn-quiz" type="button">Lernen</button>
+        <button id="btn-exam" type="button">Simulation</button>
         <button id="btn-practice" type="button">Praxis</button>
         <button id="btn-import" type="button" hidden>Import</button>
         <button id="btn-logins" type="button" hidden>Admin</button>
-        <button id="btn-stats" type="button">Meine Statistik</button>
+        <button id="btn-stats" type="button">Statistik</button>
       </nav>
     </div>
   </header>
@@ -62,15 +65,29 @@
   <main>
     <p id="app-status" class="form-error" role="status"></p>
     <section id="home-section">
-      <h2>Deine Prüfungsvorbereitung</h2>
-      <div class="portal-grid">
-        <button type="button" data-portal-open="quiz">Thema üben</button>
-        <button type="button" data-portal-open="errors">Fehler wiederholen</button>
-        <button type="button" data-portal-open="exam">Prüfung simulieren</button>
-        <button type="button" data-portal-open="practice">Praxis/Fachgespräch</button>
+      <div class="portal-welcome">
+        <p class="portal-eyebrow">IHK Pfalz · AP1 &amp; AP2</p>
+        <h2>Deine Prüfungsvorbereitung</h2>
+        <p>Übe gezielt, wiederhole Fehler oder simuliere einen ganzen Prüfungsteil.</p>
       </div>
-      <h3>Hier passieren dir die meisten Fehler</h3>
-      <ul id="home-errors"></ul>
+      <div class="portal-grid portal-entries">
+        <button type="button" class="portal-entry" data-portal-open="quiz">
+          <span class="portal-entry-label"><strong>Thema üben</strong><small>Fragen nach Thema und Prüfungsbereich auswählen</small></span><span class="portal-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="portal-entry portal-entry-featured" data-portal-open="exam">
+          <span class="portal-entry-label"><strong>Prüfung simulieren</strong><small>Originaltermin oder gemischte Aufgaben mit Timer</small></span><span class="portal-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="portal-entry" data-portal-open="errors">
+          <span class="portal-entry-label"><strong>Fehler wiederholen</strong><small>Gezielt an deinen schwächsten Aufgaben arbeiten</small></span><span class="portal-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="portal-entry" data-portal-open="practice">
+          <span class="portal-entry-label"><strong>Praxis &amp; Fachgespräch</strong><small>Arbeitsaufträge und situative Fragen vorbereiten</small></span><span class="portal-chevron" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <div class="portal-home-errors">
+        <h3>Deine häufigsten Fehler</h3>
+        <ul id="home-errors"></ul>
+      </div>
       <details class="filter-group">
         <summary>Prüfungsübersicht für die IHK Pfalz</summary>
         <p>AP1 zählt 40 % und AP2 60 % des Gesamtergebnisses.</p>
@@ -210,7 +227,7 @@
     <!-- Quiz -->
     <section id="quiz-section" style="display:none;">
       <div id="quiz-start">
-        <h2>Lern- &amp; Quiz-Modus</h2>
+        <h2>Lernen</h2>
         <p>Die Reihenfolge wird bei jedem Start zufällig gemischt.</p>
 
         <div id="learning-filters" class="portal-grid"></div>
@@ -271,7 +288,7 @@
     <!-- Prüfungssimulation -->
     <section id="exam-section" style="display:none;">
       <div id="exam-start">
-        <h2>🎯 Prüfungssimulation</h2>
+        <h2>Simulation</h2>
         <div class="portal-grid">
           <div><label for="exam-kind">Prüfungsformat</label><select id="exam-kind">
             <option value="mixed">Gemischter Übungssatz</option>
@@ -325,7 +342,10 @@
             <span id="exam-category-badge" class="category-badge"></span>
             <span id="exam-timer" class="quiz-timer" role="timer" style="margin-left:8px;">00:00</span>
           </div>
-          <button id="quit-exam" class="secondary-button" type="button">Abgabe prüfen</button>
+          <div class="exam-header-actions">
+            <button id="abort-exam" class="secondary-button" type="button">Prüfung abbrechen</button>
+            <button id="quit-exam" type="button">Abgabe prüfen</button>
+          </div>
         </div>
 
         <div id="exam-question-container">
@@ -343,11 +363,7 @@
           <label id="exam-drop-label" hidden><input id="exam-drop" type="checkbox"> Abwählen</label>
         </div>
         <div id="exam-overview" class="exam-overview" aria-label="Aufgabenübersicht"></div>
-        <div id="exam-submit-panel" hidden>
-          <p id="exam-submit-status" role="status"></p>
-          <button id="exam-confirm" type="button">Verbindlich abgeben</button>
-          <button id="exam-continue" class="secondary-button" type="button">Weiter bearbeiten</button>
-        </div>
+
       </div>
 
       <div id="exam-end" style="display:none;">
@@ -357,7 +373,29 @@
         <div id="exam-review"></div>
         <button id="exam-next-section" type="button" hidden>Nächsten Prüfungsbereich starten</button>
         <button id="restart-exam" type="button">Noch einmal</button>
+        <button id="abort-exam-between" class="secondary-button" type="button" hidden>Prüfung abbrechen</button>
       </div>
+
+      <dialog id="exam-submit-panel" class="exam-flow-dialog" aria-labelledby="exam-submit-title" aria-describedby="exam-submit-status">
+        <h2 id="exam-submit-title">Abgabe prüfen</h2>
+        <p id="exam-submit-status" role="status"></p>
+        <details id="exam-submit-unanswered" hidden>
+          <summary>Offene Aufgaben anzeigen</summary>
+          <p id="exam-submit-unanswered-list"></p>
+        </details>
+        <div class="exam-dialog-actions">
+          <button id="exam-continue" class="secondary-button" type="button" autofocus>Weiter bearbeiten</button>
+          <button id="exam-confirm" type="button">Verbindlich abgeben</button>
+        </div>
+      </dialog>
+      <dialog id="exam-abort-panel" class="exam-flow-dialog" aria-labelledby="exam-abort-title" aria-describedby="exam-abort-status">
+        <h2 id="exam-abort-title">Prüfung abbrechen?</h2>
+        <p id="exam-abort-status"></p>
+        <div class="exam-dialog-actions">
+          <button id="exam-abort-cancel" class="secondary-button" type="button" autofocus>In der Prüfung bleiben</button>
+          <button id="exam-abort-confirm" class="exam-danger-button" type="button">Abbrechen und zum Menü</button>
+        </div>
+      </dialog>
     </section>
 
     <!-- Anmeldeverlauf -->
@@ -437,7 +475,7 @@
   <script src="portal-login.js?v=20261208-1" defer></script>
   <script src="script.js?v=20261208-3" defer></script>
   <script src="portal-ui.js?v=20261207-4" defer></script>
-  <script src="portal-exam.js?v=20261208-3" defer></script>
+  <script src="portal-exam.js?v=20261208-4" defer></script>
   <script src="portal-import.js?v=20261207-4" defer></script>
 </body>
 </html>

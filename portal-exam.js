@@ -158,7 +158,43 @@ function startExam() {
   openStage();
 }
 
+function closeExamDialogs() {
+  for (const id of ['#exam-submit-panel', '#exam-abort-panel']) {
+    const dialog = $(id);
+    if (dialog.open) dialog.close();
+  }
+}
+
+function clearExamAttempt() {
+  try {
+    localStorage.removeItem(examKey());
+  } catch {
+    // Navigation still works if browser storage is disabled.
+  }
+  clearInterval(examInterval);
+  examInterval = null;
+  examAttempt = null;
+  showExamStart();
+}
+
+function showAbortExam() {
+  if (!examAttempt || examAttempt.stages.every(current => current.submitted)) return;
+  const submitted = examAttempt.stages.some(current => current.submitted);
+  $('#exam-abort-status').textContent = submitted
+    ? 'Dein laufender Prüfungsversuch wird beendet. Bereits abgegebene Prüfungsbereiche bleiben in deiner Statistik erhalten.'
+    : 'Deine bisherigen Antworten in diesem Versuch werden verworfen. Es wird nichts abgegeben oder gewertet.';
+  $('#exam-abort-panel').showModal();
+}
+
+function abortExam() {
+  if (!examAttempt) return;
+  clearExamAttempt();
+  showSection('home');
+  $('#btn-home').focus();
+}
+
 function showExamStart() {
+  closeExamDialogs();
   document.body.classList.remove('exam-in-progress');
   examStart.style.display = 'block';
   examActive.style.display = 'none';
@@ -172,7 +208,7 @@ function openStage() {
   persistExam();
   examStart.style.display = examEnd.style.display = 'none';
   examActive.style.display = 'block';
-  $('#exam-submit-panel').hidden = true;
+  closeExamDialogs();
   clearInterval(examInterval);
   if (!tickExam()) return;
   examInterval = setInterval(tickExam, 250);
@@ -272,7 +308,7 @@ function automaticDrops(current) {
 }
 
 function missingDrops(current, dropped = current.dropped) {
-  return current.blocks.some(block => dropped.filter(id => questionById(id).metadata.block === block.key).length !== block.drop);
+  return current.blocks.some(block => dropped.filter(id => questionById(id).metadata.block === block.key).length !== (Number(block.drop) || 0));
 }
 
 function showSubmission() {
@@ -282,18 +318,21 @@ function showSubmission() {
   const dropped = [...current.dropped, ...auto];
   const unanswered = current.ids.filter(id => !dropped.includes(id) && !hasAnswer(current, id));
   const numbers = unanswered.map(id => questionById(id).metadata.number || current.ids.indexOf(id) + 1);
-  const lines = [numbers.length ? 'Offene Antworten: ' + numbers.join(', ') : 'Alle gewerteten Aufgaben sind beantwortet.'];
+  const lines = [numbers.length ? numbers.length + ' gewertete Aufgaben sind noch offen.' : 'Alle gewerteten Aufgaben sind beantwortet.'];
   if (auto.length) lines.push('Abwahl laut Aufgabenheft: ' + auto.map(id => questionById(id).metadata.number).join(', ') + '.');
   if (missingDrops(current, dropped)) {
     const choices = current.blocks.filter(block => block.drop).map(block => {
       const count = dropped.filter(id => questionById(id).metadata.block === block.key).length;
-      return block.key + ' ' + count + '/' + block.drop;
+      return count === block.drop ? '' : (block.title || block.label || block.key) + ' (' + count + ' von ' + block.drop + ')';
     });
-    lines.push('Vorgesehene Abwahl: ' + choices.join(', ') + '.');
+    lines.push('Wähle vor der Abgabe die erforderlichen Aufgaben ab: ' + choices.filter(Boolean).join(', ') + '.');
   }
   $('#exam-confirm').disabled = missingDrops(current, dropped);
   $('#exam-submit-status').textContent = lines.join(' ');
-  $('#exam-submit-panel').hidden = false;
+  $('#exam-submit-unanswered').hidden = numbers.length === 0;
+  $('#exam-submit-unanswered').open = false;
+  $('#exam-submit-unanswered-list').textContent = numbers.join(', ');
+  $('#exam-submit-panel').showModal();
 }
 
 function autoGrade(question, answer) {
@@ -307,6 +346,8 @@ function gradeStage(reason = '') {
   const current = stage();
   if (!current || current.submitted) return;
   clearInterval(examInterval);
+  examInterval = null;
+  closeExamDialogs();
   current.dropped.push(...automaticDrops(current));
   current.submitted = true;
   current.reason = reason;
@@ -375,6 +416,7 @@ function renderExamResult() {
   document.body.classList.toggle('exam-in-progress', !complete);
   $('#exam-next-section').hidden = complete;
   $('#restart-exam').hidden = !complete;
+  $('#abort-exam-between').hidden = complete;
   if (!complete) {
     $('#exam-category-result').replaceChildren();
     examResult.textContent += ' · Auswertung nach dem letzten Prüfungsbereich.';
@@ -386,7 +428,13 @@ function renderExamResult() {
 }
 
 function appendStageReview(review, current) {
-  const grouped = Map.groupBy(current.ids.map(questionById), question => examAreas[question.metadata.area]?.label || 'Nicht zugeordnet');
+  const grouped = new Map();
+  for (const id of current.ids) {
+    const question = questionById(id);
+    const label = examAreas[question.metadata.area]?.label || 'Nicht zugeordnet';
+    if (!grouped.has(label)) grouped.set(label, []);
+    grouped.get(label).push(question);
+  }
   for (const [label, rows] of grouped) {
     const details = document.createElement('details');
     const summary = document.createElement('summary');
@@ -421,7 +469,7 @@ function appendStageReview(review, current) {
 function navigateExam(index) {
   if (!tickExam() || !stage().ids[index]) return;
   stage().index = index;
-  $('#exam-submit-panel').hidden = true;
+  closeExamDialogs();
   persistExam();
   showExamQuestion();
 }
@@ -438,13 +486,14 @@ $('#exam-next').onclick = () => navigateExam(stage().index + 1);
 $('#exam-mark').onchange = event => toggleCurrentId('marked', event.target.checked);
 $('#exam-drop').onchange = event => toggleCurrentId('dropped', event.target.checked);
 $('#quit-exam').onclick = showSubmission;
-$('#exam-continue').onclick = () => { $('#exam-submit-panel').hidden = true; };
+$('#exam-continue').onclick = () => $('#exam-submit-panel').close();
+$('#abort-exam').onclick = $('#abort-exam-between').onclick = showAbortExam;
+$('#exam-abort-cancel').onclick = () => $('#exam-abort-panel').close();
+$('#exam-abort-confirm').onclick = abortExam;
 $('#exam-confirm').onclick = () => { if (tickExam() && !missingDrops(stage(), [...stage().dropped, ...automaticDrops(stage())])) gradeStage(); };
 $('#exam-next-section').onclick = () => { examAttempt.active++; openStage(); };
 $('#restart-exam').onclick = () => {
-  localStorage.removeItem(examKey());
-  examAttempt = null;
-  showExamStart();
+  clearExamAttempt();
   renderExamOptions();
 };
 startExamBtn.onclick = startExam;
