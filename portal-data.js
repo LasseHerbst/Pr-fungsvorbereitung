@@ -67,7 +67,7 @@ function sectionQuestions(set, section, bank, choices) {
     .sort((a, b) => a.metadata.order - b.metadata.order));
 }
 
-function sectionCoverage(set, section, bank) {
+function sectionCoverage(set, section, bank, choices = {}) {
   const associated = bank.filter(question => question.metadata.setKey === set.key && question.metadata.area === section.area);
   const issues = new Set();
   let expected = 0;
@@ -84,7 +84,9 @@ function sectionCoverage(set, section, bank) {
     const rows = associated.filter(question => question.metadata.block === block.key);
     const variants = block.variants?.length ? block.variants : [''];
     if (rows.some(question => !variants.includes(question.metadata.variant || ''))) issues.add('Unbekannte Projektvariante');
-    for (const variant of variants) {
+    const chosen = Object.hasOwn(choices, block.key) ? choices[block.key] : null;
+    const scopedVariants = chosen && variants.includes(chosen) ? [chosen] : variants;
+    for (const variant of scopedVariants) {
       const tasks = rows.filter(question => (question.metadata.variant || '') === variant);
       const scored = tasks.filter(allowedInPractice);
       const droppable = tasks.filter(question => question.metadata.droppable);

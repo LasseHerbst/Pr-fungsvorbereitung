@@ -12,6 +12,12 @@ function compiledSections(set) {
   return writtenSections(set).filter(section => !area || section.area === area);
 }
 
+function originalChoices(section) {
+  return Object.fromEntries([...document.querySelectorAll('#original-variants select[data-variant]')]
+    .filter(select => select.dataset.variant.startsWith(section.area + ':'))
+    .map(select => [select.dataset.variant.split(':')[1], select.value]));
+}
+
 function renderOriginalCoverage(set) {
   const target = $('#original-coverage');
   const required = set.part === 'AP2' ? ['design', 'analysis', 'wiso'] : ['ap1'];
@@ -74,8 +80,8 @@ function renderExamOptions(rebuildChoices = false) {
           ${block.variants.map(value => `<option value="${value}">${value}</option>`).join('')}
         </select></label>`).join('')).join('');
   }
-  const { required, progress } = renderOriginalCoverage(set);
-  const gaps = sections.filter(section => !progress.get(section.area)?.ready).map(section =>
+  const { required } = renderOriginalCoverage(set);
+  const gaps = sections.filter(section => !sectionCoverage(set, section, questions, originalChoices(section)).ready).map(section =>
     examAreas[section.area].label + ' ist noch nicht bereit.');
   if (!scope.value && (!set.complete || required.some(area => !sections.some(section => section.area === area)))) {
     gaps.unshift('Der vollständige schriftliche Satz ist noch unvollständig.');
@@ -136,10 +142,7 @@ function startExam() {
     const set = currentSet();
     title = set.title;
     stages = compiledSections(set).map(section => {
-      const variants = Object.fromEntries([...document.querySelectorAll('[data-variant]')]
-        .filter(select => select.dataset.variant.startsWith(section.area + ':'))
-        .map(select => [select.dataset.variant.split(':')[1], select.value]));
-      return makeStage(sectionQuestions(set, section, questions, variants), section);
+      return makeStage(sectionQuestions(set, section, questions, originalChoices(section)), section);
     });
   } else {
     if (!examDuration.reportValidity()) return;
